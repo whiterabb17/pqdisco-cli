@@ -1,0 +1,41 @@
+{
+  "items": [
+    {
+      "policy": [
+        {"id": "a1f0c2d4-0001-4000-8000-000000000001", "type": "policy.protection.total", "name": "Servers - daily", "enabled": true},
+        {
+          "id": "a1f0c2d4-0001-4000-8000-000000000002",
+          "type": "policy.backup.machine",
+          "parent_ids": ["a1f0c2d4-0001-4000-8000-000000000001"],
+          "settings": {"scheme": {"type": "weekly_full_daily_inc"}, "encryption": {"algorithm": "aes256"}}
+        }
+      ]
+    },
+    {
+      "policy": [
+        {"id": "a1f0c2d4-0002-4000-8000-000000000001", "type": "policy.protection.total", "name": "Workstations", "enabled": true},
+        {
+          "id": "a1f0c2d4-0002-4000-8000-000000000002",
+          "type": "policy.backup.machine",
+          "settings": {"encryption": {"algorithm": "none"}}
+        }
+      ]
+    },
+    {
+      "policy": [
+        {"id": "a1f0c2d4-0003-4000-8000-000000000001", "type": "policy.protection.total", "name": "Legacy NAS", "enabled": true},
+        {
+          "id": "a1f0c2d4-0003-4000-8000-000000000002",
+          "type": "policy.backup.machine",
+          "settings": {"encryption": {"algorithm": "aes128"}}
+        }
+      ]
+    },
+    {
+      "policy": [
+        {"id": "a1f0c2d4-0004-4000-8000-000000000001", "type": "policy.protection.total", "name": "Antimalware only", "enabled": true},
+        {"id": "a1f0c2d4-0004-4000-8000-000000000002", "type": "policy.security.antimalware_protection", "settings": {}}
+      ]
+    }
+  ]
+}

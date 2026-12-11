@@ -1,0 +1,12 @@
+{
+  "name": "acmestore01",
+  "enableHttpsTrafficOnly": true,
+  "minimumTlsVersion": "TLS1_2",
+  "encryption": {
+    "keySource": "Microsoft.Storage",
+    "services": {
+      "blob": { "enabled": true },
+      "file": { "enabled": true }
+    }
+  }
+}

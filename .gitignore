@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+
+# operator data — never commit customer evidence or profiles
+out/
+profiles/*.yaml
+!profiles/*.example.yaml
+targets.yaml
+customer.yaml
+.credentials/
+*.pem
+*.key
+*.pfx
+third_party/bin/
+third_party/downloads/
+third_party/testssl.sh/
+
+.DS_Store
+Thumbs.db

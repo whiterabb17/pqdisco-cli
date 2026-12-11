@@ -1,0 +1,125 @@
+# Vendor PQC roadmap snapshots for gap annotation (public sources, Dec 2026)
+# Re-verify before customer engagements — timelines are when-and-if-available.
+#
+# version_gates: evaluated by pqdisco.versions against the device product/version.
+#   products: product names the gate applies to ("*" = any product of this vendor)
+#   min: first version that unlocks the capability; below: gate only applies to trains under this
+#   kind: capability (shipping today) | target (vendor roadmap — unmet = vendor dependency)
+#   Unmet gates become POA&M vendor_dependency items and feed the upgrade-path table.
+
+microsoft:
+  commitment: "PQC across products/services by 2029"
+  enable_now:
+    - "Windows 11 24H2/25H2 + Server 2025 hybrid TLS ML-KEM groups via GPO/Intune (not always default-on)"
+    - "Azure Front Door Standard hybrid X25519MLKEM768 / SecP256r1MLKEM768"
+    - "Azure App Service auto-negotiates X25519MLKEM768 with compatible TLS 1.3 clients"
+  gaps:
+    - "Entra ID login endpoints — ML-KEM hybrid not generally observed/announced live"
+    - "Key Vault / Managed HSM — no ML-KEM/ML-DSA key types yet (AES-256 wrapping documented)"
+    - "Application Gateway — no documented PQ groups"
+  next_gates:
+    - "Enable Schannel hybrid groups; put apps behind Front Door/App Service; track QSP for Entra/Key Vault"
+
+cisco:
+  commitment: "Quantum-safe communications portfolio targets Dec 2026 / Jun 2027"
+  enable_now:
+    - "ASA RFC 8784 PPK since 9.18; hybrid multi-KEX RFC 9242/9370 since 9.19"
+    - "FTD 7.x/10.x — inventory management TLS and FMC/SSH; align with 10.5 ML-KEM train"
+    - "IOS XE 26.1+ ML-KEM hybrid IKEv2 on 8000 Series Secure Routers"
+    - "IOS XE 26.2 ML-DSA for IKEv2 on supported platforms"
+  gaps:
+    - "FTD 10.5 / ASA 9.25 native ML-KEM targeted late 2026"
+    - "ML-DSA/SLH-DSA on firewall planned FTD/ASA 11.0 ~H2 2027"
+    - "Pre-2025 hardware often cannot get PQC Secure Boot"
+    - "ASA/FTD admin HTTPS and Smart Licensing often classical-only until code trains land"
+  version_gates:
+    asa_ppk_min:
+      products: [asa]
+      min: "9.18"
+      below: "10.0"
+      unlocks: "RFC 8784 post-quantum preshared keys (PPK) for IKEv2"
+    asa_hybrid_min:
+      products: [asa]
+      min: "9.19"
+      below: "10.0"
+      unlocks: "Hybrid multi-key-exchange IKEv2 (RFC 9242/9370)"
+    asa_mlkem_target:
+      products: [asa]
+      min: "9.25"
+      below: "10.0"
+      kind: target
+      unlocks: "Native ML-KEM IKEv2 (roadmap, late 2026)"
+    ftd_mlkem_target:
+      products: [ftd, firepower]
+      min: "10.5"
+      kind: target
+      unlocks: "Native ML-KEM on Firepower Threat Defense (roadmap, late 2026)"
+    ios_xe_mlkem:
+      products: [ios-xe, iosxe, ios xe]
+      min: "26.1"
+      unlocks: "ML-KEM hybrid IKEv2 on 8000 Series Secure Routers"
+    ios_xe_mldsa:
+      products: [ios-xe, iosxe, ios xe]
+      min: "26.2"
+      unlocks: "ML-DSA authentication for IKEv2 on supported platforms"
+  next_gates:
+    - "Enable PPK/hybrid now; schedule ML-KEM code train; plan RoT refresh for old platforms"
+    - "Segment ASA vs FTD upgrade paths — FTD 10.5+ for native ML-KEM target"
+
+sophos:
+  commitment: "Crypto-agile now; quantum ready by 2029"
+  enable_now:
+    - "SFOS 22.0 MR2+ PQC TLS detect/control (XGS/virtual/cloud — not XG/SG)"
+    - "Sophos XGS — enable IPS PQC policy after SFOS 22 MR2+ validation"
+  gaps:
+    - "Hybrid PQ TLS via OpenSSL 3.5+ — in progress"
+    - "ML-KEM IPsec + Sophos Connect — in progress"
+    - "Endpoint OS PQ suites — planned"
+  version_gates:
+    sfos_pqc_detect:
+      products: [xgs, sfos, virtual, cloud]
+      min: "22.0 MR2"
+      unlocks: "PQC TLS detection/control and IPS PQC policy (XGS / virtual / cloud only — not XG/SG)"
+  next_gates:
+    - "Migrate off XG; SFOS 22 MR2+; set IPS PQC policy; chase IPsec ML-KEM ETA"
+
+acronis:
+  commitment: "No published NIST PQC (ML-KEM/ML-DSA) product roadmap as of Dec 2026"
+  enable_now:
+    - "AES-256-GCM backup encryption (symmetric / Grover-aligned claim)"
+    - "FIPS 140-2 agent option where required"
+  gaps:
+    - "No official ML-KEM/ML-DSA timeline for management plane, agent transport, or signing"
+  next_gates:
+    - "Force AES-256 backups; send LATICE vendor questionnaire; classify transit/signing as unknown until written roadmap"
+
+unifi:
+  commitment: "No official public PQC roadmap (community requests only)"
+  enable_now:
+    - "Manual WireGuard PSK if UI/config exposes PresharedKey"
+    - "UniFi Dream Machine / UDM-Pro — same constraints as USG; verify firmware via controller API"
+  gaps:
+    - "SSH often lacks hybrid PQ KEX (Dropbear-class stacks on appliances)"
+    - "Managed SD-WAN/WireGuard may omit PSK"
+    - "No firmware vs hardware refresh commitment"
+    - "Controller/API TLS — no documented ML-KEM on management plane"
+  next_gates:
+    - "Inventory VPNs; add WG PSK; dual-home HNDL-sensitive tunnels on PQ-ready gear"
+    - "Document UDM vs cloud-hosted controller exposure separately"
+
+fortinet:
+  commitment: "Vendor PQ messaging evolving — confirm written FortiOS / FortiGate roadmap per release"
+  enable_now:
+    - "Inventory admin HTTPS, SSL-VPN, and IPsec proposal sets on FortiGate"
+    - "Enable TLS 1.3 where supported; disable legacy SSL/TLS on management"
+  gaps:
+    - "No uniform public ML-KEM IKEv2 / hybrid TLS commitment across all FortiOS trains in Dec 2026 snapshot"
+    - "Older ASIC platforms may not receive longest-lived firmware branches"
+  version_gates:
+    fortios_pqc_review:
+      products: ["*"]
+      min: "7.6"
+      kind: target
+      unlocks: "Minimum FortiOS train to review for PQC/hybrid features (confirm per release with Fortinet)"
+  next_gates:
+    - "Request Fortinet LATICE/PQC statement; treat as unknown until ML-KEM IPsec/TLS is documented for your train"

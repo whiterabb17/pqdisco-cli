@@ -1,0 +1,175 @@
+# Customer profile — one file per client engagement (copy to profiles/<client>.yaml)
+# Authorization required for every IP/hostname listed.
+
+customer:
+  id: acme-corp
+  name: Acme Corporation
+  engagement: "PQC / CNSA readiness assessment"
+  contact_executive: "ciso@acme.example"
+  contact_technical: "infra@acme.example"
+  assessment_date: "2026-12-07"
+  prepared_by: "Your MSP / Security Team"
+  confidentiality: "PROPRIETARY / CONFIDENTIAL"
+  company_website: "https://acme.example"
+  company_email: "security@acme.example"
+  company_address: "1 Example Street, Johannesburg"
+
+authorization:
+  confirmed: false   # must be true before production scans
+  ticket: "CHG-0000"
+  notes: "Replace with change record / SoW reference"
+
+# Master inventory of client assets. Probes and vendor checks are derived from this list.
+# role hints: windows_server | linux_server | workstation | firewall | vpn | wifi_controller |
+#             switch | router | pki | backup | web | app | database | other
+devices:
+  - name: fw-edge-01
+    ip: 192.0.2.1
+    hostname: fw-edge-01.acme.example
+    role: firewall
+    vendor: cisco
+    product: asa
+    version: "9.19"
+    criticality: high          # high | medium | low
+    data_longevity: long       # long | medium | short — HNDL priority
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: true
+      ssh_port: 22
+    notes: "Internet edge ASA"
+
+  - name: fw-sophos-01
+    ip: 192.0.2.2
+    hostname: xgs-01.acme.example
+    role: firewall
+    vendor: sophos
+    product: xgs
+    version: "22.0"
+    criticality: high
+    data_longevity: long
+    probes:
+      tls: true
+      tls_port: 4444
+      ssh: false
+    notes: "XGS — confirm SFOS 22 PQC detect"
+
+  - name: unifi-gw-01
+    ip: 192.0.2.3
+    hostname: udm.acme.example
+    role: wifi_controller
+    vendor: unifi
+    product: udm
+    version: ""
+    criticality: medium
+    data_longevity: medium
+    probes:
+      tls: true
+      ssh: true
+    notes: "Branch SD-WAN / Wi-Fi — PQ gap likely"
+
+  - name: dc01
+    ip: 192.0.2.10
+    hostname: dc01.acme.example
+    role: windows_server
+    vendor: microsoft
+    product: windows_server
+    version: "2022"
+    criticality: high
+    data_longevity: long
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: false
+    notes: "Domain controller / AD CS likely"
+
+  - name: web01
+    ip: 192.0.2.20
+    hostname: www.acme.example
+    role: web
+    vendor: microsoft
+    product: iis
+    version: ""
+    criticality: high
+    data_longevity: medium
+    probes:
+      tls: true
+      tls_port: 443
+      sni: www.acme.example
+      ssh: false
+
+  - name: backup01
+    ip: 192.0.2.30
+    hostname: backup.acme.example
+    role: backup
+    vendor: acronis
+    product: cyber_protect
+    version: ""
+    criticality: high
+    data_longevity: long
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: false
+
+  - name: linux-app-01
+    ip: 192.0.2.40
+    hostname: app01.acme.example
+    role: linux_server
+    vendor: ""
+    product: ""
+    version: ""
+    criticality: medium
+    data_longevity: medium
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: true
+      ssh_port: 22
+
+# Optional extras (merged with devices[]-derived targets)
+scan_paths: []
+wireguard_configs: []
+
+azure:
+  enabled: false
+  subscription_id: ""
+  tenant_id: ""
+  resource_groups: []
+  check_front_door: true
+  check_app_service: true
+  check_key_vault: true
+  check_storage: true
+  check_sql: true
+  check_vpn_gateway: true
+  check_application_gateway: true
+  check_entra_endpoint: true
+  check_entra_apps: false
+  pq_advisory: false
+
+tools:
+  acdi_path: ""
+  sslyze_enabled: false
+  testssl_path: ""
+
+# Report branding / thresholds
+reporting:
+  output_dir: out
+  include_cbom: true
+  executive_filename: executive_readiness.md
+  technician_filename: technician_migration.md
+  primary_color: "#00f3ff"
+  secondary_color: "#0f172a"
+  logo_path: ""   # file path or URL for cover logo
+  company_website: "https://acme.example"
+  company_email: "security@acme.example"
+  company_address: "1 Example Street, Johannesburg"
+  classification: "PROPRIETARY / CONFIDENTIAL"
+  # Overall RAG: Red if any high-criticality remove/unsupported; Amber if remove on medium or interim-only gaps; else Green
+  red_if_high_criticality_remove: true
+  amber_if_any_remove: true
+
+# Legacy flat lists still supported; prefer devices[] above.
+# tls_targets: []
+# ssh_targets: []
+# vendors: []

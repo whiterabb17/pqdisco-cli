@@ -1,0 +1,16 @@
+{
+  "Cisco-IOS-XE-crypto:proposal": [
+    {
+      "name": "PQ-READY",
+      "encryption": {"aes-gcm-256": [null]},
+      "prf": {"sha384": [null]},
+      "group": {"twenty": [null], "nineteen": [null]}
+    },
+    {
+      "name": "LEGACY",
+      "encryption": {"aes-cbc-128": [null], "3des": [null]},
+      "integrity": {"sha1": [null], "md5": [null]},
+      "group": {"fourteen": [null], "two": [null]}
+    }
+  ]
+}

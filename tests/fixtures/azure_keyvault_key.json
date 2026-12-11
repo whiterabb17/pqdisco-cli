@@ -1,0 +1,10 @@
+{
+  "kid": "https://vault-contoso.vault.azure.net/keys/prod-signing/abc123",
+  "kty": "RSA-HSM",
+  "attributes": {
+    "enabled": true,
+    "exportable": false,
+    "hsmPlatform": "nCipher"
+  },
+  "key_size": 2048
+}

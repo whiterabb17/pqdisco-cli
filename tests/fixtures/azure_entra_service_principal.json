@@ -1,0 +1,18 @@
+{
+  "id": "66666666-ffff-0000-1111-000000000006",
+  "appId": "22222222-bbbb-cccc-dddd-000000000002",
+  "displayName": "Contoso Portal App SP",
+  "keyCredentials": [
+    {
+      "customKeyIdentifier": "c3AtY2VydA==",
+      "displayName": "sp-signing-cert",
+      "endDateTime": "2030-12-20T00:00:00Z",
+      "keyId": "77777777-0000-1111-2222-000000000007",
+      "startDateTime": "2024-12-20T00:00:00Z",
+      "type": "AsymmetricX509Cert",
+      "usage": "Sign",
+      "keySizeBits": 3072
+    }
+  ],
+  "passwordCredentials": []
+}

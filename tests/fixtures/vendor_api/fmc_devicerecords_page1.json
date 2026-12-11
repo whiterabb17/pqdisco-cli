@@ -1,0 +1,35 @@
+{
+  "links": {"self": "https://fmc.example/api/fmc_config/v1/domain/e276abec-e0f2-11e3-8169-6d9ed49b625f/devices/devicerecords?offset=0&limit=2&expanded=true"},
+  "items": [
+    {
+      "id": "0b4e6f1a-1111-11ee-9a6a-7b6f5b0c1a01",
+      "type": "Device",
+      "name": "ftd-edge-01",
+      "description": "Internet edge",
+      "hostName": "10.0.0.5",
+      "model": "Cisco Firepower 1150 Threat Defense",
+      "modelId": "A4",
+      "modelNumber": "77",
+      "modelType": "Sensor",
+      "sw_version": "7.4.1",
+      "healthStatus": "green",
+      "ftdMode": "ROUTED",
+      "deploymentStatus": "DEPLOYED",
+      "accessPolicy": {"name": "Edge-ACP", "type": "AccessPolicy"},
+      "metadata": {"readOnly": {"state": false}, "domain": {"name": "Global", "type": "Domain"}}
+    },
+    {
+      "id": "0b4e6f1a-2222-11ee-9a6a-7b6f5b0c1a02",
+      "type": "Device",
+      "name": "ftd-branch-07",
+      "hostName": "10.20.7.1",
+      "model": "Cisco Firepower 1010 Threat Defense",
+      "modelNumber": "78",
+      "sw_version": "7.2.5",
+      "healthStatus": "yellow",
+      "ftdMode": "ROUTED",
+      "metadata": {"readOnly": {"state": false}}
+    }
+  ],
+  "paging": {"offset": 0, "limit": 2, "count": 3, "pages": 2}
+}

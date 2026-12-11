@@ -1,0 +1,51 @@
+# Maps finding signals → paste-ready config templates for technician exports.
+# Placeholders: $host $host_id $posture $run_id $evidence_json $issue $surface
+
+templates:
+  schannel_disable_legacy_tls:
+    file: schannel_disable_legacy_tls.ps1
+    match_any:
+      - algorithms_substr: ["TLSv1.0", "TLS 1.0", "TLSv1.1", "TLS 1.1"]
+        surface_in: ["config", "tls", "host"]
+      - algorithms_substr: ["Schannel"]
+        evidence_keys_any: ["path", "registry_path"]
+        algorithms_substr_also: ["TLSv1.0", "TLSv1.1", "enabled"]
+  schannel_cipher_floor:
+    file: schannel_cipher_floor.ps1
+    match_any:
+      - algorithms_substr: ["Schannel-cipher-suite", "Schannel"]
+        posture_in: ["remove", "interim_cnsa1"]
+  iis_tls13_bindings:
+    file: iis_tls13_bindings.md
+    match_any:
+      - algorithms_substr: ["IIS-HTTPS", "IIS"]
+        surface_in: ["tls", "config", "host"]
+  sshd_pq_kex:
+    file: sshd_pq_kex.conf
+    match_any:
+      - surface_in: ["ssh"]
+        posture_in: ["remove", "interim_cnsa1", "unknown"]
+      - algorithms_substr: ["KexAlgorithms", "sshd", "curve25519-sha256", "diffie-hellman"]
+        surface_in: ["ssh", "config", "host"]
+  nginx_tls13_hybrid:
+    file: nginx_tls13_hybrid.conf
+    match_any:
+      - algorithms_substr: ["tls_config", "nginx"]
+        evidence_path_substr: ["nginx"]
+      - algorithms_substr: ["tls_config"]
+        evidence_path_substr: ["nginx"]
+  apache_tls13:
+    file: apache_tls13.conf
+    match_any:
+      - algorithms_substr: ["tls_config"]
+        evidence_path_substr: ["apache", "httpd"]
+  haproxy_tls13:
+    file: haproxy_tls13.conf
+    match_any:
+      - algorithms_substr: ["tls_config"]
+        evidence_path_substr: ["haproxy"]
+  generic_remove:
+    file: generic_remove.md
+    match_any:
+      - posture_in: ["remove"]
+        fallback: true

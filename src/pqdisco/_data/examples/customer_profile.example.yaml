@@ -1,0 +1,277 @@
+# Customer profile — one file per client engagement (copy to profiles/<client>.yaml)
+# Authorization required for every IP/hostname listed.
+
+customer:
+  id: acme-corp
+  name: Acme Corporation
+  engagement: "PQC / CNSA readiness assessment"
+  contact_executive: "ciso@acme.example"
+  contact_technical: "infra@acme.example"
+  assessment_date: "2026-12-07"
+  prepared_by: "Your MSP / Security Team"
+  confidentiality: "PROPRIETARY / CONFIDENTIAL"
+  company_website: "https://acme.example"
+  company_email: "security@acme.example"
+  company_address: "1 Example Street, Johannesburg"
+
+authorization:
+  confirmed: false   # must be true before production scans
+  ticket: "CHG-0000"
+  notes: "Replace with change record / SoW reference"
+  # Opt-in active / authenticated checks — each also needs the per-device switch shown below.
+  checklist:
+    ike_active_probe: false             # ike-scan handshake against devices with probes.ike: true
+    authenticated_appliance_api: false  # read-only FortiOS / SFOS / Cisco FMC|ASA|RESTCONF / Acronis / UniFi APIs on devices with appliance_api: true
+    snmp_v3_read: false                 # SNMPv3 sysDescr on devices with an snmp_v3 block
+
+# DEPRECATED: use devices[].collection (and related fields) instead of hosts[].
+# hosts[] is still read for collection: agent when migrating older profiles.
+# hosts: []
+
+# Master inventory of client assets. Probes and vendor checks are derived from this list.
+# Per-device host inventory (optional on each devices[] row):
+#   collection: local (default) | agent | remote_winrm | remote_ssh | skip
+#   platform: windows | linux  — hints for agent bundles and remote collectors
+#   via_jump: bastion hostname for probes + remote_ssh + remote_winrm (SSH local forward)
+#   credential_env: env var name holding password/secret (never put secrets in YAML)
+#   username: override WINRM_USER / SSH_USER for remote_* collection
+#   segment / zone: network segment for isolation guidance (isolation/ISOLATION.md)
+#   probes.ike: true — opt-in ike-scan probe (also needs authorization.checklist.ike_active_probe)
+#   appliance_api: true + api_cert_sha256 | api_ca_bundle | api_insecure_tls — opt-in read-only
+#     appliance API; credentials are never sent without one of the three TLS settings.
+#     Adapters (published-doc based, unverified on live hardware): fortinet, sophos, cisco
+#     (api_flavor: fmc | asa | restconf, else inferred from product), acronis, unifi.
+#     api_host: management plane host when it differs (e.g. FMC managing this FTD)
+#     api_base_url: https URL incl. optional path prefix (Acronis datacenter, self-hosted UniFi)
+#     Session tokens are revoked after use; passwords/tokens never appear in findings.
+#   snmp_v3: { username, auth_env, priv_env, port, auth_protocol, priv_protocol } — opt-in SNMPv3
+#     authPriv sysDescr; auth_protocol sha | sha256 (default) | sha512, priv_protocol aes128 (default)
+#     | aes256 | aes256c (Cisco key extension); needs pip install "pqdisco[snmp]"
+# role hints: windows_server | linux_server | workstation | firewall | vpn | wifi_controller |
+#             switch | router | pki | backup | web | app | database | other
+devices:
+  - name: fw-edge-01
+    ip: 192.0.2.1
+    hostname: fw-edge-01.acme.example
+    role: firewall
+    vendor: cisco
+    product: asa
+    version: "9.19"
+    criticality: high          # high | medium | low
+    data_longevity: long       # long | medium | short — HNDL priority
+    segment: edge-dmz
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: true
+      ssh_port: 22
+      ike: false               # true + checklist.ike_active_probe to run ike-scan
+    # snmp_v3: { username: pqdisco-ro, auth_env: ASA_SNMP_AUTH, priv_env: ASA_SNMP_PRIV, auth_protocol: sha256 }
+    # Opt-in ASA REST API (version + IKEv2 policies):
+    # appliance_api: true
+    # api_flavor: asa            # or fmc (+ api_host: fmc.acme.example) / restconf for IOS-XE
+    # username: pqdisco-ro
+    # credential_env: ASA_API_PASSWORD
+    # api_ca_bundle: certs/acme-mgmt-ca.pem
+    notes: "Internet edge ASA"
+
+  - name: fw-sophos-01
+    ip: 192.0.2.2
+    hostname: xgs-01.acme.example
+    role: firewall
+    vendor: sophos
+    product: xgs
+    version: "22.0"
+    criticality: high
+    data_longevity: long
+    segment: edge-dmz
+    probes:
+      tls: true
+      tls_port: 4444
+      ssh: false
+    # Opt-in read-only SFOS login (version only). Password comes from the env var, never YAML.
+    # appliance_api: true
+    # username: pqdisco-ro
+    # credential_env: SOPHOS_API_PASSWORD
+    # api_cert_sha256: "<sha256 of the appliance certificate>"   # or api_ca_bundle: path
+    notes: "XGS — confirm SFOS 22 PQC detect"
+
+  - name: unifi-gw-01
+    ip: 192.0.2.3
+    hostname: udm.acme.example
+    role: wifi_controller
+    vendor: unifi
+    product: udm
+    version: ""
+    criticality: medium
+    data_longevity: medium
+    segment: branch-lan
+    probes:
+      tls: true
+      ssh: true
+    # Opt-in UniFi Network Integration API (sites, devices, firmware); key from Settings > Control Plane > Integrations.
+    # appliance_api: true
+    # api_token_env: UNIFI_API_KEY
+    # api_cert_sha256: "<sha256 of the console certificate>"
+    notes: "Branch SD-WAN / Wi-Fi — PQ gap likely"
+
+  - name: dc01
+    ip: 192.0.2.10
+    hostname: dc01.acme.example
+    role: windows_server
+    platform: windows
+    collection: agent
+    vendor: microsoft
+    product: windows_server
+    version: "2022"
+    criticality: high
+    data_longevity: long
+    notes: "Run Collect-Agent.ps1 on DC; ingest before engage/collect with same run_id"
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: false
+
+  - name: web01
+    ip: 192.0.2.20
+    hostname: www.acme.example
+    role: web
+    vendor: microsoft
+    product: iis
+    version: ""
+    criticality: high
+    data_longevity: medium
+    # via_jump: bastion.acme.example   # routes TLS/SSH probes + remote_ssh/remote_winrm via SSH jump
+    probes:
+      tls: true
+      tls_port: 443
+      sni: www.acme.example
+      ssh: false
+      # depth: standard   # optional per-device override of profile probe_depth
+
+  - name: backup01
+    ip: 192.0.2.30
+    hostname: backup.acme.example
+    role: backup
+    vendor: acronis
+    product: cyber_protect
+    version: ""
+    criticality: high
+    data_longevity: long
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: false
+    # Opt-in Acronis Cyber Protect Cloud API (agents + protection-plan backup encryption):
+    # appliance_api: true
+    # api_base_url: https://eu2-cloud.acronis.com   # your datacenter URL
+    # username: <API client id>
+    # credential_env: ACRONIS_CLIENT_SECRET
+    # api_ca_bundle: certs/public-roots.pem
+
+  - name: linux-app-01
+    ip: 192.0.2.40
+    hostname: app01.acme.example
+    role: linux_server
+    platform: linux
+    collection: agent
+    vendor: ""
+    product: ""
+    version: ""
+    criticality: medium
+    data_longevity: medium
+    probes:
+      tls: true
+      tls_port: 443
+      ssh: true
+      ssh_port: 22
+
+# Optional extras (merged with devices[]-derived targets)
+scan_paths: []
+wireguard_configs: []
+
+azure:
+  enabled: false
+  subscription_id: ""
+  resource_groups: []
+  check_front_door: true
+  check_app_service: true
+  check_key_vault: true
+  check_entra_endpoint: true
+  # App registration / service principal credential inventory (no secret values)
+  check_entra_apps: false
+  check_entra_service_principals: true
+  entra_inventory_limit: 25
+  check_managed_hsm: true
+  check_vpn_gateway: true      # VPN gateways + site-to-site IPsec policies (sharedKey never read)
+  check_entra_signing: false   # tenant signing keys / federation certs (Graph)
+
+# Offline agent integrity (when devices[].collection: agent)
+# require_hmac defaults to true when any device uses collection: agent
+agent:
+  require_hmac: true
+
+# Probe defaults (override per run with pqdisco probe --depth)
+probe_depth: deep
+probes:
+  depth: deep
+  concurrency: 8
+  # jump_host: { host: bastion.acme.example, port: 22, user: audit }
+
+tools:
+  acdi_path: ""
+  sslyze_enabled: false
+  testssl_path: ""
+
+# Report branding / thresholds
+reporting:
+  output_dir: out
+  include_cbom: true
+  executive_filename: executive_readiness.md
+  technician_filename: technician_migration.md
+  primary_color: "#00f3ff"
+  secondary_color: "#0f172a"
+  logo_path: ""   # file path or URL for cover logo
+  company_website: "https://acme.example"
+  company_email: "security@acme.example"
+  company_address: "1 Example Street, Johannesburg"
+  classification: "PROPRIETARY / CONFIDENTIAL"
+  # Overall RAG: Red if any high-criticality remove/unsupported; Amber if remove on medium or interim-only gaps; else Green
+  red_if_high_criticality_remove: true
+  amber_if_any_remove: true
+  # theme: basic   # built-in report shell; omit to use an installed theme plugin
+  # POA&M tracker (PQDisco Enterprise; ignored by the core CLI)
+  poam:
+    include_unsupported: true
+    include_remove: true
+    include_interim_hndl: true
+    include_vendor_dependency: true
+    auto_close: false          # true closes items when the weakness is gone on a re-assessed host
+    target_days: { high: 30, medium: 90, low: 180 }
+
+# Root migration readiness (PQDisco Enterprise PKI report section; ignored by the core CLI)
+pki:
+  ca_provider: ""              # e.g. "AD CS on nCipher HSM"
+  interim_floor_status: not_started   # not_started | planned | in_progress | done | n_a
+  ml_dsa_path_status: not_started
+  dual_chain_status: not_started
+  notes: ""
+
+# Continuous monitoring (PQDisco Enterprise; ignored by the core CLI) — re-runs the assessment on this interval.
+# mode all needs authorization.confirmed + ticket; airgap re-scores ingested evidence only.
+monitoring:
+  enabled: false
+  interval_hours: 168
+  mode: all
+
+# Legacy flat lists still supported; prefer devices[] above.
+# tls_targets: []
+# ssh_targets: []
+# Program-level LATICE status (merged onto device-derived vendors by name; LATICE packs are PQDisco Enterprise):
+# vendors:
+#   - name: cisco
+#     latice_status: not_sent   # not_sent | sent | received | n_a
+#     latice_notes: ""
+#   - name: acronis
+#     latice_status: sent
+

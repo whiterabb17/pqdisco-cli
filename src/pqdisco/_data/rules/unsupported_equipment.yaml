@@ -1,0 +1,178 @@
+# Older / unsupported equipment & apps that typically cannot meet CNSA 2.0 / modern PQC
+# Used by pqdisco score to attach posture=remove and upgrade_required flags.
+# Re-verify dates/versions before customer reports.
+# eos: vendor end-of-support date (ISO). Only set where a public vendor date exists; copied onto
+# findings as unsupported_equipment.eos and surfaced in POA&M exports and the upgrade-path table.
+
+meta:
+  updated: "2026-12-07"
+  purpose: "Flag gear and software unlikely to support TLS 1.3 hybrids, ML-KEM/ML-DSA, or CNSA 1.0 floors"
+
+products:
+  - id: sophos_xg_sg
+    match_any: ["sophos xg", "sophos sg", "product:xg", "product:sg", "legacy_hardware"]
+    posture: remove
+    reason: "Sophos XG/SG EOL — cannot run SFOS 22 PQC features; migrate to XGS"
+    eos: "2025-03-31"  # XG desktop/1U hardware EoL; some rack models differ — verify per model
+    upgrade: "Replace with Sophos XGS (or alternate PQ-ready firewall) and SFOS 22+"
+
+  - id: cisco_asa_pre_9_18
+    match_any: ["cisco-9.12", "cisco-9.14", "cisco-9.16", "cisco-9.17", "asa 9.12", "asa 9.14", "asa 9.16", "asa 9.17"]
+    posture: remove
+    reason: "ASA below 9.18 lacks RFC 8784 PPK; often cannot reach native ML-KEM trains"
+    upgrade: "Upgrade ASA to ≥9.19 (hybrid) / 9.25 (ML-KEM target) or refresh platform"
+
+  - id: cisco_pre_2025_rot
+    require_any: ["cisco"]
+    match_any: ["pre-2025", "rot:cisco:pre-2025", "secure boot unsupported", "pqc secure boot unsupported"]
+    posture: remove
+    reason: "Pre-2025 Cisco firewall platforms often lack PQC Secure Boot hardware prerequisites"
+    upgrade: "Plan hardware refresh to PQC-capable Secure Boot platforms (e.g. 1200/6100 class)"
+
+  - id: ios_xe_pre_26
+    match_any: ["ios-xe 17", "ios xe 17", "ios-xe-17", "cisco ios 15"]
+    posture: remove
+    reason: "IOS XE before 26.1 lacks documented native ML-KEM IKEv2 support"
+    upgrade: "Move to IOS XE 26.1+ on supported 8000 Series Secure Routers (or equivalent)"
+
+  - id: windows_server_2012
+    match_any: ["windows server 2012", "windows_server_2012", "server 2012 r2", "6.2.9200", "6.3.9600"]
+    posture: remove
+    reason: "Windows Server 2012/R2 is unsupported and cannot host modern Schannel PQC hybrids"
+    eos: "2023-10-10"
+    upgrade: "Migrate workloads to Windows Server 2022/2025 with hybrid ML-KEM TLS"
+
+  - id: windows_server_2016
+    match_any: ["windows server 2016", "windows_server_2016", "10.0.14393"]
+    posture: remove
+    reason: "Server 2016 lacks current Windows PQ TLS hybrid enablement path (24H2/Server 2025 class)"
+    eos: "2027-01-12"
+    upgrade: "Upgrade to Windows Server 2025 (or 2022 interim) and enable TLS 1.3 + PQ groups when available"
+
+  - id: iis_legacy_tls
+    # Do NOT match generic "iis-https" — collectors emit that for every healthy HTTPS binding
+    match_any: ["ssl 2.0", "ssl 3.0", "tls 1.0 only", "iis-legacy-tls", "iis_ssl2", "iis_ssl3"]
+    posture: remove
+    reason: "Legacy IIS/SSL stack indicators — enforce TLS 1.2 minimum / TLS 1.3 preferred"
+    upgrade: "Disable SSL/TLS 1.0–1.1; move sites to TLS 1.3-capable IIS on supported OS"
+
+  - id: openssl_1_0
+    match_any: ["openssl 1.0", "openssl/1.0", "libssl.so.1.0"]
+    posture: remove
+    reason: "OpenSSL 1.0.x is EOL and cannot provide modern PQ hybrid TLS"
+    eos: "2019-12-31"
+    upgrade: "Upgrade application/OS OpenSSL to 3.5+ (hybrid ML-KEM) or replace appliance"
+
+  - id: openssl_1_1
+    match_any: ["openssl 1.1.0", "openssl 1.1.1", "openssl/1.1", "openssl 1.1"]
+    posture: remove
+    reason: "OpenSSL 1.1.x is past full support for current PQC hybrid deployments"
+    eos: "2023-09-11"
+    upgrade: "Upgrade to OpenSSL 3.5+ or terminate TLS on a PQ-capable proxy"
+
+  - id: dropbear_legacy
+    match_any: ["dropbear"]
+    posture: remove
+    reason: "Embedded Dropbear stacks often lack PQ SSH KEX; common on older network gear"
+    upgrade: "Upgrade firmware or front SSH with OpenSSH 10.x PQ KEX where possible"
+
+  - id: unifi_no_pq
+    match_fields: ["vendor_name", "product", "algorithms"]
+    match_any: ["unifi", "udm", "usg", "ubiquiti", "dream machine"]
+    posture: remove
+    reason: "UniFi/Ubiquiti (incl. Dream Machine) has no official PQC VPN/SSH roadmap — Curve25519-only risk for HNDL"
+    upgrade: "Add WireGuard PSK if available; dual-home sensitive tunnels on PQ-ready firewalls"
+
+  - id: cisco_ftd_pre_mlkem
+    match_any: ["product:ftd", "ftd-10.0", "ftd-10.1", "ftd-10.2", "ftd-10.3", "ftd-10.4"]
+    posture: remove
+    reason: "Cisco FTD below 10.5 lacks documented native ML-KEM train (late-2026 target)"
+    upgrade: "Upgrade FTD to ≥10.5 ML-KEM target release or refresh to PQ-capable platform"
+
+  - id: fortinet_no_pqc_commitment
+    match_any: ["fortinet", "fortigate", "fortios"]
+    posture: interim_cnsa1
+    reason: "FortiGate/FortiOS PQC hybrid commitment not uniformly documented — classical TLS/IPsec likely"
+    upgrade: "Obtain vendor PQC roadmap; plan admin TLS hardening and IPsec refresh when ML-KEM ships"
+
+  - id: acronis_no_pqc_roadmap
+    match_any: ["acronis", "cyber_protect", "cyber protect"]
+    posture: interim_cnsa1
+    reason: "Backup at-rest AES-256 OK; management/transit/signing PQC roadmap not published"
+    upgrade: "Keep AES-256 backups; chase LATICE PQC questionnaire; encrypt before backup if needed"
+
+  - id: tls10_tls11_stack
+    match_any: ["tlsv1.0", "tlsv1.1", "tls 1.0", "tls 1.1", "sslv3"]
+    posture: remove
+    reason: "TLS 1.0/1.1/SSLv3 must be eliminated"
+    upgrade: "Disable legacy protocols; require TLS 1.2 (CNSA 1.0) or TLS 1.3 + PQ hybrid"
+
+  - id: weak_wifi_eap
+    match_any: ["eap-md5", "eap-leap", "wep", "wpa-", "wpa1", "wpa-psk", "wpa2-tkip", "tkip"]
+    posture: remove
+    reason: "Obsolete Wi-Fi/802.1X crypto (WEP/TKIP/LEAP/MD5)"
+    upgrade: "Move to WPA3-Enterprise / WPA2-AES with EAP-TLS (and plan PQ EAP/certs)"
+
+  - id: adcs_sha1_templates
+    require_any: ["adcs", "adcs-template", "certutil", "csp_legacy", "collect-enterprisesurfaces"]
+    match_any: ["sha1", "sha-1", "csp_legacy", "legacy csp", "sha1rsa"]
+    posture: remove
+    reason: "SHA-1 or legacy CSP usage in PKI/templates is unsupported for modern baselines"
+    upgrade: "Reissue with SHA-384/SHA-256 CNG providers; plan ML-DSA / RSA-3072 or P-384"
+
+  - id: sophos_legacy_rot
+    match_any: ["rot:sophos:legacy"]
+    posture: remove
+    reason: "Sophos XG/SG hardware root of trust cannot anchor PQC-signed firmware (EOL platform)"
+    upgrade: "Refresh to current XGS hardware; confirm PQC firmware-signing roadmap via LATICE"
+
+  - id: fortinet_rot_unverified
+    match_any: ["rot:fortinet:verify"]
+    posture: interim_cnsa1
+    reason: "FortiGate hardware root-of-trust / secure-boot PQC readiness not publicly documented per model"
+    upgrade: "Ask Fortinet (LATICE) whether this model's secure boot can validate PQC-signed FortiOS; plan refresh if not"
+
+  - id: unifi_rot_no_pqc
+    match_any: ["rot:unifi:no_pqc"]
+    posture: interim_cnsa1
+    reason: "UniFi/Ubiquiti publishes no PQC secure-boot or firmware-signing roadmap"
+    upgrade: "Treat as classical-only hardware; isolate sensitive paths and plan replacement for long-life data"
+
+# Hardware generation → root-of-trust status, consumed by collectors/vendor/fingerprint_vendors.py.
+# Patterns are case-insensitive regexes against "<product> <model>". First match per vendor wins.
+# status: pre-2025 / legacy (immutable classical RoT), verify (ask vendor), pqc (PQC secure boot claimed).
+# Re-verify against vendor documentation before customer delivery.
+rot_hardware:
+  cisco:
+    - pattern: "\\b(1210|1220|1230|1240|1250|6100|61[0-9]{2})\\b|secure firewall 1200|secure firewall 6100"
+      generation: "Secure Firewall 1200 / 6100 (2025+)"
+      status: pqc
+    - pattern: "asa ?55[0-9]{2}|5506|5508|5516|5525|5545|5555|firepower ?(1[0-9]{3}|2[0-9]{3}|4[0-9]{3}|9300)|\\b(1010|1120|1140|1150|21[0-9]{2}|41[0-9]{2}|9300)\\b|secure firewall (3100|4200)|\\b(31[0-9]{2}|42[0-9]{2})\\b"
+      generation: "ASA 5500-X / Firepower 1000-9300 / Secure Firewall 3100-4200 (pre-2025)"
+      status: pre-2025
+  sophos:
+    - pattern: "\\b(xg|sg)\\b|\\bxg ?\\d|\\bsg ?\\d"
+      generation: "XG / SG series"
+      status: legacy
+    - pattern: "\\bxgs\\b|xgs ?\\d"
+      generation: "XGS series"
+      status: verify
+  fortinet:
+    - pattern: "fortigate|\\bfg-?\\d|fortios"
+      generation: "FortiGate (model-specific)"
+      status: verify
+  unifi:
+    - pattern: "udm|usg|uxg|dream machine|unifi|ucg"
+      generation: "UniFi gateway"
+      status: no_pqc
+
+capability_hints:
+  pqc_capable_examples:
+    - "Windows Server 2025 + hybrid ML-KEM Schannel"
+    - "Cisco ASA 9.19+ PPK/hybrid; IOS XE 26.1+ ML-KEM"
+    - "Sophos XGS + SFOS 22 MR2+"
+    - "OpenSSH 10.x PQ KEX; OpenSSL 3.5+ hybrids"
+  likely_incapable:
+    - "EOL firewalls/AP/VPN concentrators without firmware trains past 2024"
+    - "Appliances with burned-in non-QR roots of trust"
+    - "Backup/NAS UIs stuck on TLS 1.0 and RSA-1024/2048 admin certs"

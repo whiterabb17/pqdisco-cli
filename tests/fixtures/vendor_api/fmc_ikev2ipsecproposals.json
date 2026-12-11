@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "id": "005056BB-0B24-0ed3-0000-000000000500",
+      "type": "IKEv2IPsecProposal",
+      "name": "AES-GCM",
+      "encryptionAlgorithms": ["AES-GCM"],
+      "integrityAlgorithms": ["NULL"],
+      "metadata": {"readOnly": {"state": true, "reason": "SYSTEM"}}
+    },
+    {
+      "id": "005056BB-0B24-0ed3-0000-000000002001",
+      "type": "IKEv2IPsecProposal",
+      "name": "Acme-S2S-Phase2",
+      "encryptionAlgorithms": ["AES-GCM-256"],
+      "integrityAlgorithms": ["NULL"]
+    },
+    {
+      "id": "005056BB-0B24-0ed3-0000-000000002002",
+      "type": "IKEv2IPsecProposal",
+      "name": "Legacy-Partner-P2",
+      "encryptionAlgorithms": ["AES", "AES-GMAC-256"],
+      "integrityAlgorithms": ["SHA-1"]
+    }
+  ],
+  "paging": {"offset": 0, "limit": 1000, "count": 3, "pages": 1}
+}

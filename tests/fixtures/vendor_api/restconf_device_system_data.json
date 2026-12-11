@@ -1,0 +1,9 @@
+{
+  "Cisco-IOS-XE-device-hardware-oper:device-system-data": {
+    "current-time": "2026-12-10T09:12:44.000+00:00",
+    "boot-time": "2026-10-02T03:01:10.000+00:00",
+    "software-version": "Cisco IOS XE Software, Copyright (c) 1986-2025 by Cisco Systems, Inc.\nCisco IOS Software [Cupertino], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.9.4a, RELEASE SOFTWARE (fc3)",
+    "rommon-version": "17.6.1r",
+    "last-reboot-reason": "Reload Command"
+  }
+}

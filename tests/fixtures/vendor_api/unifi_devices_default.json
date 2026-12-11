@@ -1,0 +1,38 @@
+{
+  "offset": 0,
+  "limit": 200,
+  "count": 3,
+  "totalCount": 3,
+  "data": [
+    {
+      "id": "6a3f1c2e-0001-4d5e-8f90-a1b2c3d4e5f6",
+      "name": "UDM Pro",
+      "model": "UDM Pro",
+      "macAddress": "74:ac:b9:00:00:01",
+      "ipAddress": "udm.acme.example",
+      "state": "ONLINE",
+      "features": ["switching", "gateway"],
+      "interfaces": ["ports"]
+    },
+    {
+      "id": "6a3f1c2e-0002-4d5e-8f90-a1b2c3d4e5f6",
+      "name": "Core Switch",
+      "model": "USW Pro 24 PoE",
+      "macAddress": "74:ac:b9:00:00:02",
+      "ipAddress": "10.0.0.2",
+      "state": "ONLINE",
+      "features": ["switching"],
+      "interfaces": ["ports"]
+    },
+    {
+      "id": "6a3f1c2e-0003-4d5e-8f90-a1b2c3d4e5f6",
+      "name": "Lobby AP",
+      "model": "U6 Pro",
+      "macAddress": "74:ac:b9:00:00:03",
+      "ipAddress": "10.0.0.20",
+      "state": "OFFLINE",
+      "features": ["accessPoint"],
+      "interfaces": ["radios"]
+    }
+  ]
+}

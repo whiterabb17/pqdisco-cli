@@ -1,0 +1,36 @@
+{
+  "id": "11111111-aaaa-bbbb-cccc-000000000001",
+  "appId": "22222222-bbbb-cccc-dddd-000000000002",
+  "displayName": "Contoso Portal App",
+  "keyCredentials": [
+    {
+      "customKeyIdentifier": "aGVsbG93b3JsZA==",
+      "displayName": "CN=ContosoPortal",
+      "endDateTime": "2027-01-20T00:00:00Z",
+      "keyId": "33333333-cccc-dddd-eeee-000000000003",
+      "startDateTime": "2025-02-01T00:00:00Z",
+      "type": "AsymmetricX509Cert",
+      "usage": "Verify"
+    },
+    {
+      "customKeyIdentifier": "d2Vhay1yc2E=",
+      "displayName": "legacy-rsa-cert",
+      "endDateTime": "2030-06-01T00:00:00Z",
+      "keyId": "44444444-dddd-eeee-ffff-000000000004",
+      "startDateTime": "2020-06-01T00:00:00Z",
+      "type": "AsymmetricX509Cert",
+      "usage": "Verify",
+      "keySizeBits": 2048
+    }
+  ],
+  "passwordCredentials": [
+    {
+      "displayName": "bootstrap-secret",
+      "endDateTime": "2027-01-25T00:00:00Z",
+      "hint": "xK9",
+      "keyId": "55555555-eeee-ffff-0000-000000000005",
+      "startDateTime": "2025-01-15T00:00:00Z",
+      "secretText": "MUST-NOT-APPEAR-IN-OUTPUT"
+    }
+  ]
+}

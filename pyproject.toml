@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pqdisco"
+dynamic = ["version"]
+description = "Post-quantum cryptography discovery, CBOM, and CNSA 2.0 readiness scoring"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+keywords = ["post-quantum", "pqc", "cnsa", "cbom", "cryptography", "inventory", "tls", "ssh"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Information Technology",
+  "Intended Audience :: System Administrators",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Security :: Cryptography",
+]
+dependencies = [
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+azure = [
+  "azure-identity>=1.15",
+  "azure-mgmt-resource>=23.0",
+  "azure-mgmt-web>=7.0",
+  "azure-mgmt-keyvault>=10.0",
+  "azure-mgmt-network>=25.0",
+  "azure-mgmt-storage>=21.0",
+  "azure-mgmt-sql>=3.0",
+  "azure-mgmt-cdn>=12.0",
+]
+remote = ["pywinrm>=0.4", "paramiko>=3.0"]
+snmp = ["pysnmp>=7.1"]
+
+[project.scripts]
+pqdisco = "pqdisco.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "pqdisco.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["pqdisco*"]
+
+[tool.setuptools.package-data]
+pqdisco = ["_data/**/*", "py.typed"]
+
+[tool.setuptools.exclude-package-data]
+pqdisco = ["**/__pycache__/*", "**/*.pyc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

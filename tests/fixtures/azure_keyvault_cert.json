@@ -1,0 +1,7 @@
+{
+  "id": "https://vault-contoso.vault.azure.net/certificates/web-tls/xyz",
+  "attributes": {
+    "enabled": true,
+    "expires": "2026-02-01T00:00:00+00:00"
+  }
+}

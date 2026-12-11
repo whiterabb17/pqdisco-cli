@@ -1,0 +1,8 @@
+{
+  "name": "custom-www",
+  "hostName": "www.contoso.com",
+  "tlsSettings": {
+    "minimumTlsVersion": "TLS12",
+    "certificateType": "ManagedCertificate"
+  }
+}

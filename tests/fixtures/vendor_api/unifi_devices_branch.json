@@ -1,0 +1,18 @@
+{
+  "offset": 0,
+  "limit": 200,
+  "count": 1,
+  "totalCount": 1,
+  "data": [
+    {
+      "id": "9b8c7d6e-0001-4f00-9e00-112233445566",
+      "name": "Branch Gateway",
+      "model": "UCG Ultra",
+      "macAddress": "74:ac:b9:00:01:01",
+      "ipAddress": "10.1.0.1",
+      "state": "ONLINE",
+      "features": ["switching", "gateway"],
+      "interfaces": ["ports"]
+    }
+  ]
+}

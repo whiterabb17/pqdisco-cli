@@ -1,0 +1,246 @@
+# NSA CSA PP-26-4956 / CNSA 1.0 & 2.0 scoring rules for pqdisco
+# posture: remove | interim_cnsa1 | target_cnsa2 | pq_hybrid | ok_symmetric | unknown
+
+meta:
+  advisory: "NSA CSA Immediate Actions to Push Toward Post-Quantum"
+  advisory_id: "PP-26-4956"
+  updated: "2026-12-07"
+
+flag_remove:
+  description: "Algorithms called out for inventory/replacement (not CNSA 1.0 or 2.0)"
+  algorithms:
+    - id: dsa
+      # Token-matched; must not hit ECDSA / sha*ECDSA (see score._token_in_blob)
+      match: ["ssh-dss", "dsaEncryption", "DSA"]
+      reason: "Finite-field DSA — CSA inventory flag"
+    - id: eddsa
+      match: ["EdDSA", "Ed25519", "Ed448", "ed25519", "ssh-ed25519"]
+      reason: "EdDSA — CSA inventory flag (not CNSA 1.0/2.0)"
+    - id: ecc_non_cnsa
+      match: ["P-256", "secp256r1", "prime256v1", "NIST P-256", "X25519", "Curve25519", "curve25519", "X448"]
+      reason: "ECC other than P-384/P-521 — CSA inventory flag"
+    - id: pairing
+      match: ["BLS12-381", "BLS12381", "BN254", "pairing", "BLS"]
+      reason: "Pairing-based cryptography — CSA inventory flag"
+    - id: deprecated_dh
+      match: ["modp2048", "group14", "IKE group 22", "IKE group 23", "IKE group 24", "ffdhe2048", "dh1024", "dh2048", "dh768", "modp1536"]
+      reason: "Deprecated Diffie-Hellman groups — CSA / IKE 22-24"
+    - id: legacy_ipsec
+      match: ["3DES", "DES", "HMAC-SHA1-96", "HMAC-MD5", "IKEv1"]
+      reason: "Legacy IPsec/IKE cipher, integrity or protocol (DES/3DES, HMAC-SHA1/MD5, IKEv1) — move to IKEv2 AES-256-GCM + SHA-384"
+    - id: backup_encryption_missing
+      # Emitted by the Acronis Cyber Protect Cloud adapter when a protection plan has encryption off
+      match: ["acronis_encryption_none", "backup_encryption_none"]
+      reason: "Backup protection plan stores archives unencrypted — harvest-now-decrypt-later exposure; enable AES-256 plan encryption"
+    - id: backup_encryption_below_aes256
+      match: ["acronis_encryption_aes128", "acronis_encryption_aes192"]
+      reason: "Backup encryption below AES-256 (CNSA requires AES-256) — raise plan encryption to AES-256"
+    - id: legacy_tls
+      # Do not use bare "SSL" — it false-positives on OpenSSL / LibreSSL version strings
+      match:
+        - "TLSv1.0"
+        - "TLSv1.1"
+        - "TLS 1.0"
+        - "TLS 1.1"
+        - "tls 1.0"
+        - "tls 1.1"
+        - "TLS1_0"
+        - "TLS1_1"
+        - "SSLv2"
+        - "SSLv3"
+        - "SSL 2.0"
+        - "SSL 3.0"
+        - "ssl2"
+        - "ssl3"
+      reason: "Legacy TLS — eliminate"
+    - id: ssh_classical_kex
+      match:
+        - "curve25519-sha256"
+        - "curve25519-sha256@libssh.org"
+        - "ecdh-sha2-nistp256"
+        - "diffie-hellman-group14-sha256"
+      reason: "Classical SSH KEX — inventory; prefer PQ/hybrid KEX (OpenSSH 10+)"
+    - id: adcs_legacy_csp
+      match:
+        - "CSP_legacy"
+        - "Legacy CSP"
+        - "Microsoft Base Cryptographic Provider"
+        - "Microsoft Enhanced Cryptographic Provider v1.0"
+        - "Microsoft Strong Cryptographic Provider"
+      reason: "AD CS legacy CSP — migrate templates to CNG / RSA-3072 or P-384 floors"
+    - id: entra_weak_app_cert
+      match:
+        - "entra_weak_app_cert"
+        - "entra_cert_expiring_soon"
+        - "entra_secret_expiring_soon"
+        - "entra_secret_expired"
+        - "entra_cert_expired"
+      reason: "Entra app registration or service principal credential nearing/past expiry or weak RSA cert — rotate and raise to CNSA floor"
+
+interim_cnsa1:
+  description: "CNSA 1.0 stopgap when PQC not yet available"
+  algorithms:
+    - id: ecdh_p384
+      match: ["P-384", "secp384r1", "NIST P-384", "P-521", "secp521r1"]
+      posture: interim_cnsa1
+    - id: ecdsa_p384
+      match: ["ECDSA-P-384", "ecdsa-with-SHA384"]
+      posture: interim_cnsa1
+    - id: rsa_3072
+      match: ["RSA-3072", "rsa3072"]
+      min_bits: 3072
+      posture: interim_cnsa1
+    - id: dh_3072
+      match: ["modp3072", "ffdhe3072", "group15", "modp4096", "ffdhe4096", "group16", "modp6144", "modp8192"]
+      min_bits: 3072
+      posture: interim_cnsa1
+    - id: sha384
+      match: ["SHA-384", "SHA384", "sha384"]
+      posture: interim_cnsa1
+    - id: tls12_floor
+      match: ["TLS1_2", "TLSv1.2", "TLS 1.2", "tls 1.2"]
+      posture: interim_cnsa1
+    - id: kv_rsa_hsm
+      match: ["RSA-HSM"]
+      posture: interim_cnsa1
+    - id: kv_ec_hsm
+      match: ["EC-HSM", "EC-HSM P-384", "EC-HSM P-256"]
+      posture: interim_cnsa1
+    - id: wireguard_psk_all_peers
+      # Emitted only when every peer has a PresharedKey (X25519 + symmetric PSK)
+      match: ["PresharedKey_present"]
+      posture: interim_cnsa1
+
+target_cnsa2:
+  description: "CNSA 2.0 / NIST PQC destination"
+  algorithms:
+    - id: mlkem
+      match:
+        - "ML-KEM"
+        - "MLKEM"
+        - "Kyber"
+        - "X25519MLKEM768"
+        - "X25519_MLKEM768"
+        - "SecP256r1MLKEM768"
+        - "SecP384r1MLKEM1024"
+        - "mlkem768"
+        - "mlkem512"
+        - "mlkem1024"
+        - "ML-KEM-512"
+        - "ML-KEM-1024"
+        - "ML-KEM-768"
+        - "sntrup761x25519-sha512"
+        - "sntrup761x25519-sha512@openssh.com"
+      posture: pq_hybrid  # hybrid or pure PQ KEX
+    - id: mldsa
+      match: ["ML-DSA", "MLDSA", "Dilithium", "ML-DSA-87", "ML-DSA-65", "ML-DSA-44", "mldsa44", "ssh-mldsa"]
+      posture: target_cnsa2
+    - id: lms_xmss
+      match: ["LMS", "XMSS", "HSS"]
+      posture: target_cnsa2
+    - id: slhdsa
+      match: ["SLH-DSA", "SPHINCS"]
+      posture: target_cnsa2
+    - id: aes256
+      match: ["AES-256", "AES256", "aes-256-gcm", "AES-CCMP", "CCMP", "acronis_encryption_aes256"]
+      posture: ok_symmetric
+    - id: wpa3_enterprise_ok
+      match: ["WPA3", "EAP-TLS"]
+      posture: ok_symmetric
+    - id: tls13
+      match: ["TLS1_3", "TLSv1.3", "TLS 1.3", "tls 1.3"]
+      posture: ok_symmetric
+    - id: sha2_cnsa2
+      match: ["SHA-512", "SHA512", "SHA-384"]
+      posture: target_cnsa2
+
+# Root / CA / hardware root-of-trust context (CSA section 3). Applied after algorithm
+# classification only when evidence.cert_role is one of `roles` (or surface is `rot`).
+# Rules are evaluated in order; the first match wins and is prepended to matched_rules.
+root_rules:
+  roles: ["root", "intermediate", "ca", "trust_anchor", "secure_boot", "tpm_ek", "rot"]
+  rules:
+    - id: immutable_rot
+      match: ["immutable_rot", "rot:immutable", "burned_in_rot"]
+      posture: remove
+      mitigation: refresh
+      next_action: "Root of trust is fixed in hardware/ROM — it cannot be migrated in place. Plan a hardware refresh to a PQC-capable secure-boot platform; track as POA&M (refresh)."
+    - id: root_pq
+      match: ["ML-DSA", "MLDSA", "LMS", "XMSS", "SLH-DSA"]
+      posture: target_cnsa2
+      next_action: "Anchor already uses a CNSA 2.0 / NIST PQ signature — keep; ensure relying parties can validate it."
+    # Firmware anchors are owned by the OEM / Microsoft; the customer cannot re-key them.
+    - id: secure_boot_vendor_anchor
+      roles: ["secure_boot"]
+      mitigation: vendor_dependency
+      next_action: "UEFI Secure Boot PK/KEK/db anchors are classical and OEM/Microsoft-owned. Apply the Microsoft 2023 CA rotation, keep firmware current, and track the OEM's PQC secure-boot roadmap (LATICE)."
+    - id: tpm_ek_vendor_anchor
+      roles: ["tpm_ek"]
+      mitigation: vendor_dependency
+      next_action: "TPM endorsement key is manufacturer-provisioned (classical RSA/ECC). No in-place PQ re-key exists; track TPM vendor PQC roadmap and plan hardware refresh for long-life attestation."
+    - id: root_rsa_below_3072
+      key_algorithm: RSA
+      max_bits_exclusive: 3072
+      posture: remove
+      next_action: "Root/CA key below RSA-3072. Stand up a new hierarchy (RSA-3072+/P-384 interim, ML-DSA target), cross-sign, re-issue subordinates and leaves, distribute the new anchor, then remove this anchor from trust stores."
+    - id: root_ecc_non_cnsa
+      match: ["P-256", "secp256r1", "prime256v1", "Ed25519", "Ed448"]
+      posture: remove
+      next_action: "Root/CA uses P-256 or EdDSA (not CNSA). Plan a P-384 interim or ML-DSA hierarchy; dual-chain during cutover; retire this anchor."
+    - id: root_rsa_interim
+      key_algorithm: RSA
+      min_bits: 3072
+      posture: interim_cnsa1
+      next_action: "Root/CA at RSA-3072+ is a CNSA 1.0 interim — schedule an ML-DSA (or composite) root and dual-chain cutover."
+    - id: root_ecc_p384
+      match: ["P-384", "P-521", "secp384r1", "secp521r1"]
+      posture: interim_cnsa1
+      next_action: "Root/CA at P-384/P-521 is a CNSA 1.0 interim — schedule an ML-DSA (or composite) root and dual-chain cutover."
+
+# Signing keys (CSA section 4). Keyed by evidence.signing_kind; applied after root_rules
+# (anchors keep their root context). next_action replaces the generic text only for
+# remove / interim / unknown postures. vendor_managed evidence forces vendor_dependency.
+signing_rules:
+  code_signing:
+    mitigation: remediate
+    deadline: "CNSA 2.0: prefer by 2025, exclusive by 2030"
+    next_action: "Code-signing key is classical. Re-issue the signing certificate at RSA-3072+/P-384 now, plan LMS/XMSS (firmware) or ML-DSA (software) signing as tooling allows, and re-sign artifacts after the new chain is trusted."
+  authenticode:
+    mitigation: remediate
+    deadline: "CNSA 2.0: prefer by 2025, exclusive by 2030"
+    next_action: "Authenticode signer is classical. Re-issue at RSA-3072+ with SHA-384, timestamp all re-signed binaries, and track Microsoft ML-DSA Authenticode support."
+  package_signing:
+    mitigation: vendor_dependency
+    deadline: "CNSA 2.0: prefer by 2025, exclusive by 2030"
+    next_action: "Repository signing key is classical and distribution/vendor-owned. Track the distro's PQ (ML-DSA / SLH-DSA) signing roadmap; re-key internal repositories at RSA-3072+ or Ed448 interim."
+  pgp:
+    mitigation: remediate
+    deadline: "CNSA 2.0: exclusive by 2033"
+    next_action: "OpenPGP key is classical. Rotate to RSA-3072+ interim; adopt ML-DSA / composite OpenPGP keys (RFC 9580 successors) when tooling supports them."
+  token_signing:
+    mitigation: remediate
+    deadline: "CNSA 2.0: exclusive by 2033"
+    next_action: "Token / SAML signing certificate is classical. Roll to RSA-3072+ now with overlap, then follow the IdP's ML-DSA token-signing roadmap."
+
+rsa_rules:
+  below_3072:
+    max_bits_exclusive: 3072
+    posture: remove
+    reason: "RSA < 3072 — raise to ≥3072 interim or migrate to ML-DSA/ML-KEM"
+  at_least_3072:
+    min_bits: 3072
+    posture: interim_cnsa1
+
+ecc_allowed_curves:
+  - "P-384"
+  - "P-521"
+  - "secp384r1"
+  - "secp521r1"
+
+next_actions:
+  remove: "Replace algorithm; prefer ML-KEM/ML-DSA or CNSA 1.0 interim (P-384 / RSA-3072)"
+  interim_cnsa1: "Acceptable stopgap — schedule CNSA 2.0 / NIST PQC migration"
+  target_cnsa2: "Meets CNSA 2.0 / NIST PQC destination — retain and prefer"
+  pq_hybrid: "Hybrid PQ in use — good transitional posture; move to pure PQ when peers allow"
+  ok_symmetric: "AES-256 / approved hash — continue; focus on public-key wrappers"
+  unknown: "Classify manually; add evidence to inventory"

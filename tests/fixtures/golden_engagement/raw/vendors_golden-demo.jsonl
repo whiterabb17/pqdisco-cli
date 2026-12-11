@@ -1,0 +1,1 @@
+{"asset_id": "g-vendor-001", "host": "198.51.100.1", "host_id": "198.51.100.1", "surface": "vendor", "algorithms": ["cisco", "asa", "9.19"], "evidence": {"product": "asa", "vendor": "cisco", "version": "9.19"}, "collector": "fingerprint_vendors", "customer_id": "golden-demo", "confidence": 0.7, "collected_at": "2026-12-07T09:00:00Z"}

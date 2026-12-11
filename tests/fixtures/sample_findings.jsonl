@@ -1,0 +1,2 @@
+{"asset_id": "abc123", "host": "web1", "surface": "cert", "algorithms": ["RSA", "2048-bit"], "evidence": {"key_size": 2048}, "collector": "fixture", "timestamp": "2026-12-07T00:00:00Z"}
+{"asset_id": "def456", "host": "edge1", "surface": "tls", "algorithms": ["X25519MLKEM768", "TLSv1.3"], "evidence": {"sni": "edge1.example"}, "collector": "fixture", "timestamp": "2026-12-07T00:00:00Z"}

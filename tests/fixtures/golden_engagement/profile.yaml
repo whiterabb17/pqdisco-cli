@@ -1,0 +1,65 @@
+customer:
+  id: golden-demo
+  name: Golden Demo Org
+  engagement: "Synthetic engagement fixture"
+  assessment_date: "2026-12-07"
+  prepared_by: "Test harness"
+  confidentiality: "INTERNAL"
+
+authorization:
+  confirmed: true
+  ticket: "TEST-GOLDEN-001"
+
+devices:
+  - name: edge-fw
+    ip: 198.51.100.1
+    hostname: edge-fw.example.internal
+    role: firewall
+    vendor: cisco
+    product: asa
+    version: "9.19"
+    criticality: high
+    data_longevity: long
+    probes:
+      tls: true
+      ssh: true
+
+  - name: app-web
+    ip: 198.51.100.20
+    hostname: app-web.example.internal
+    role: web
+    vendor: microsoft
+    product: iis
+    criticality: high
+    data_longevity: medium
+    probes:
+      tls: true
+      ssh: false
+
+  - name: lin-ops
+    ip: 198.51.100.30
+    hostname: lin-ops.example.internal
+    role: linux_server
+    vendor: canonical
+    product: ubuntu
+    criticality: medium
+    data_longevity: medium
+    probes:
+      tls: false
+      ssh: true
+
+  - name: dc-pki
+    ip: 198.51.100.10
+    hostname: dc-pki.example.internal
+    role: pki
+    vendor: microsoft
+    product: windows_server
+    criticality: high
+    data_longevity: long
+    probes:
+      tls: false
+      ssh: false
+
+reporting:
+  red_if_high_criticality_remove: true
+  amber_if_any_remove: true

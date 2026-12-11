@@ -1,0 +1,13 @@
+{
+  "Cisco-IOS-XE-native:ssh": {
+    "version": 2,
+    "server": {
+      "algorithm": {
+        "encryption": ["aes256-gcm", "aes256-ctr"],
+        "kex": ["ecdh-sha2-nistp384", "diffie-hellman-group14-sha256"],
+        "mac": ["hmac-sha2-256"],
+        "hostkey": ["rsa-sha2-512"]
+      }
+    }
+  }
+}

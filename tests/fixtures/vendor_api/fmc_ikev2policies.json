@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "id": "005056BB-0B24-0ed3-0000-000000000400",
+      "type": "IKEv2Policy",
+      "name": "AES-GCM-NULL-SHA-LATEST",
+      "priority": 1,
+      "lifetimeInSeconds": 86400,
+      "encryptionAlgorithms": ["AES-GCM-256", "AES-GCM-192", "AES-GCM"],
+      "integrityAlgorithms": ["NULL"],
+      "prfIntegrityAlgorithms": ["SHA-512", "SHA-384", "SHA-256", "SHA"],
+      "diffieHellmanGroups": [21, 20, 16, 15, 14],
+      "metadata": {"readOnly": {"state": true, "reason": "SYSTEM"}}
+    },
+    {
+      "id": "005056BB-0B24-0ed3-0000-000000001001",
+      "type": "IKEv2Policy",
+      "name": "Acme-S2S-Phase1",
+      "priority": 10,
+      "lifetimeInSeconds": 86400,
+      "encryptionAlgorithms": ["AES-GCM-256"],
+      "integrityAlgorithms": ["NULL"],
+      "prfIntegrityAlgorithms": ["SHA-384"],
+      "diffieHellmanGroups": [20, 14],
+      "metadata": {"readOnly": {"state": false}}
+    },
+    {
+      "id": "005056BB-0B24-0ed3-0000-000000001002",
+      "type": "IKEv2Policy",
+      "name": "Legacy-Partner",
+      "priority": 20,
+      "lifetimeInSeconds": 28800,
+      "encryptionAlgorithms": ["AES-256", "3DES"],
+      "integrityAlgorithms": ["SHA"],
+      "prfIntegrityAlgorithms": ["SHA"],
+      "diffieHellmanGroups": [5]
+    }
+  ],
+  "paging": {"offset": 0, "limit": 1000, "count": 3, "pages": 1}
+}

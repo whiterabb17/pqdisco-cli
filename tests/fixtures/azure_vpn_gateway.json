@@ -1,0 +1,6 @@
+{
+  "name": "vpngw-hub",
+  "sku": { "name": "VpnGw2", "tier": "VpnGw2" },
+  "vpnGatewayGeneration": "Generation2",
+  "activeActive": false
+}

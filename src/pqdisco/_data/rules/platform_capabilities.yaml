@@ -1,0 +1,32 @@
+# OS / crypto-library PQ capability gates (CSA section 5). Evaluated by pqdisco.score.apply_platform_gates.
+# A gate applies when the finding matches `match` (surface + any algorithm / evidence token) and a version
+# can be read from `version_from` (evidence keys, first hit wins; "algorithms" scans algorithm tokens).
+# Unmet gates are customer-actionable upgrades (POA&M remediate), not vendor dependencies.
+# Re-verify builds/versions before customer delivery.
+
+windows_hybrid_tls:
+  surfaces: [host]
+  match_any: ["windows_os", "windows_inventory_complete"]
+  version_from: [build]
+  min: "26100"
+  product: "Windows build"
+  unlocks: "Schannel hybrid ML-KEM TLS groups (X25519MLKEM768) via GPO/Intune — Windows 11 24H2+/Server 2025"
+  upgrade: "Upgrade to Windows 11 24H2+ or Windows Server 2025 (build 26100+) and enable the hybrid TLS groups"
+
+openssl_mlkem:
+  surfaces: [lib]
+  match_any: ["openssl"]
+  version_from: [openssl_version, algorithms]
+  min: "3.5.0"
+  product: "OpenSSL"
+  unlocks: "Built-in ML-KEM, ML-DSA and SLH-DSA plus X25519MLKEM768 hybrid TLS groups in the default provider"
+  upgrade: "Upgrade OpenSSL to 3.5 LTS (or load oqsprovider on 3.x as a stopgap)"
+
+openssh_pq_kex:
+  surfaces: [ssh]
+  match_any: ["openssh"]
+  version_from: [openssh_version, banner, algorithms]
+  min: "10.0"
+  product: "OpenSSH"
+  unlocks: "mlkem768x25519-sha256 as the default key exchange (sntrup761 hybrid since 9.0)"
+  upgrade: "Upgrade OpenSSH to 10.x (9.9+ offers mlkem768x25519-sha256 non-default)"

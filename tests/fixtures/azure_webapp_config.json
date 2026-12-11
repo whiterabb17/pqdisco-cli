@@ -1,0 +1,7 @@
+{
+  "minTlsVersion": "1.2",
+  "ftpsState": "Disabled",
+  "httpsOnly": true,
+  "scmMinTlsVersion": "1.2",
+  "http20Enabled": true
+}

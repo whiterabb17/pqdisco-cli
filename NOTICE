@@ -1,0 +1,17 @@
+pqdisco
+Copyright 2026 The pqdisco Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Optional third-party tools
+--------------------------
+pqdisco can invoke the following tools when an operator installs them separately. They are not
+bundled with or redistributed by pqdisco and remain under their own licenses:
+
+  - acdi        https://github.com/vral-parmar/acdi
+  - sslyze      https://github.com/nabla-c0d3/sslyze
+  - testssl.sh  https://github.com/testssl/testssl.sh
+  - OpenSSL     https://www.openssl.org/
+
+Optional Python dependencies (installed via extras such as [azure], [remote], [snmp]) are
+distributed under their own licenses by their respective authors.

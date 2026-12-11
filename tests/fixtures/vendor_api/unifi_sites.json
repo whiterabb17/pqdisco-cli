@@ -1,0 +1,10 @@
+{
+  "offset": 0,
+  "limit": 50,
+  "count": 2,
+  "totalCount": 2,
+  "data": [
+    {"id": "88f7af54-98f8-306a-a1c7-c9349722b1f6", "internalReference": "default", "name": "Default"},
+    {"id": "4c1a9b0e-2f3d-3e44-b5a6-0d1e2f3a4b5c", "internalReference": "branch01", "name": "Branch 01"}
+  ]
+}

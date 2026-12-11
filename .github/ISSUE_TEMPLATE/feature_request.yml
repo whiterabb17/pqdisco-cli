@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a new collector, rule, output format or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to discover or report that pqdisco does not support today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Commands, profile keys or output you would expect
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

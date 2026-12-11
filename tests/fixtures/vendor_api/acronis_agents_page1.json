@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "id": "7c2b8f3e-1d4a-4b6e-9f21-0a1b2c3d4e01",
+      "tenant_id": "8f1e2d3c-0000-4000-8000-000000000001",
+      "hostname": "fs01.acme.example",
+      "online": true,
+      "platform": {"family": "WINDOWS", "name": "Microsoft Windows Server 2022 Standard", "arch": "X64"},
+      "version": {"current": {"release_id": "24.11.38993"}, "available": {"release_id": "25.02.39470"}},
+      "units": [{"name": "MMS"}]
+    },
+    {
+      "id": "7c2b8f3e-1d4a-4b6e-9f21-0a1b2c3d4e02",
+      "tenant_id": "8f1e2d3c-0000-4000-8000-000000000001",
+      "hostname": "sql01.acme.example",
+      "online": false,
+      "platform": {"family": "WINDOWS", "name": "Microsoft Windows Server 2019 Datacenter"},
+      "version": {"current": {"release_id": "23.08.36132"}}
+    }
+  ],
+  "paging": {"cursors": {"after": "Y3Vyc29yOjI="}}
+}

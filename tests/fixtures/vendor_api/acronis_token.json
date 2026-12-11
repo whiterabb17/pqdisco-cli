@@ -1,0 +1,7 @@
+{
+  "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.acronis-access-token-fixture.sig",
+  "token_type": "bearer",
+  "expires_on": 1797247200,
+  "id_token": "eyJhbGciOiJSUzI1NiJ9.acronis-id-token-fixture.sig",
+  "scope": ""
+}

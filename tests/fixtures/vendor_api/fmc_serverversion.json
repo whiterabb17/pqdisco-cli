@@ -1,0 +1,14 @@
+{
+  "links": {"self": "https://fmc.example/api/fmc_platform/v1/info/serverversion?offset=0&limit=25"},
+  "items": [
+    {
+      "serverVersion": "7.4.2 (build 172)",
+      "geoVersion": "2026-11-30-101",
+      "vdbVersion": "build 399 ( 2026-11-14 18:17:28 )",
+      "sruVersion": "2026-12-02-001-vrt",
+      "lspVersion": "lsp-rel-20261202-1802",
+      "type": "ServerVersion"
+    }
+  ],
+  "paging": {"offset": 0, "limit": 25, "count": 1, "pages": 1}
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "object#Version",
+  "selfLink": "https://asa.example/api/monitoring/device/components/version",
+  "asaVersion": "9.16(4)19",
+  "asdmVersion": "7.18(1)152",
+  "upTimeinSeconds": 8150401,
+  "deviceType": "ASA5516",
+  "firewallMode": "Router",
+  "totalFlash": 8192,
+  "totalMemoryInMb": 8192,
+  "currentTimeinSeconds": 1797240000
+}

@@ -1,0 +1,79 @@
+# Legacy flat target list. Prefer customer_profile.example.yaml (devices[] inventory)
+# for per-client engagements — that path drives executive RAG + technician reports.
+# Copy to targets.yaml (gitignored) and customize for an authorized engagement.
+# Authorization: only scan systems/networks you are permitted to assess.
+
+profile_name: example-lab
+organization: Example Customer
+
+# Host paths for filesystem / CBOM scanners (acdi, native collectors)
+scan_paths:
+  - C:\Windows\System32\OpenSSH
+  # - /etc
+  # - /opt
+  # - /var/lib
+
+# Active TLS probes — certificates, HTTPS VIPs, firewall UIs, VPN portals, backup consoles
+tls_targets:
+  - host: www.example.com
+    port: 443
+    sni: www.example.com
+  - host: 192.0.2.10
+    port: 443
+    sni: vpn.example.com
+  # - host: backup.example.com
+  #   port: 443
+
+# Active SSH probes — servers and network equipment
+ssh_targets:
+  - host: 192.0.2.10
+    port: 22
+  # - host: 192.0.2.1   # router/firewall mgmt
+
+# Optional local WireGuard/UniFi config paths (PSK presence check)
+wireguard_configs: []
+  # - C:\ProgramData\WireGuard\Data\Configurations\tunnel.conf.dpapi
+  # - /etc/wireguard/wg0.conf
+
+# Vendor / network equipment / firewalls / VPN / backup appliances
+# Include version when banner/API unavailable so unsupported_equipment rules can fire.
+vendors:
+  - name: cisco
+    host: 192.0.2.1
+    product: asa  # asa | ftd | ios-xe | switch | other
+    version: "9.19"
+    ssh_port: 22
+  - name: sophos
+    host: 192.0.2.2
+    product: xgs  # xgs | xg | sg
+    version: "22.0"
+  - name: unifi
+    host: 192.0.2.3
+    product: udm
+    version: ""
+  - name: acronis
+    host: backup.example.com
+    product: cyber_protect
+    port: 443
+  # - name: fortinet
+  #   host: 192.0.2.4
+  #   product: fortigate
+  #   version: "7.2"
+
+# Azure (requires `az login`; read-only)
+azure:
+  enabled: false
+  subscription_id: ""
+  resource_groups: []
+  check_front_door: true
+  check_app_service: true
+  check_key_vault: true
+  check_entra_endpoint: true
+
+# Third-party tools
+tools:
+  acdi_path: ""
+  sslyze_enabled: false
+  testssl_path: ""
+
+output_dir: out

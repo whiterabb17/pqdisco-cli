@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "7c2b8f3e-1d4a-4b6e-9f21-0a1b2c3d4e03",
+      "hostname": "web01.acme.example",
+      "online": true,
+      "platform": {"family": "LINUX", "name": "Ubuntu 24.04 LTS"},
+      "version": {"current": {"release_id": "24.11.38993"}}
+    }
+  ],
+  "paging": {"cursors": {}}
+}

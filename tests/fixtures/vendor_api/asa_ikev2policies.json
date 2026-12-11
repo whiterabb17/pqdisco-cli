@@ -1,0 +1,27 @@
+{
+  "kind": "collection#IKEv2Policy",
+  "selfLink": "https://asa.example/api/vpn/ikev2policies",
+  "rangeInfo": {"offset": 0, "limit": 2, "total": 2},
+  "items": [
+    {
+      "kind": "object#IKEv2Policy",
+      "objectId": "10",
+      "priority": 10,
+      "encryption": ["aes-gcm-256"],
+      "integrity": ["null"],
+      "prf": ["sha384"],
+      "dhGroup": [20],
+      "lifetime": 86400
+    },
+    {
+      "kind": "object#IKEv2Policy",
+      "objectId": "20",
+      "priority": 20,
+      "encryption": ["aes-256", "3des"],
+      "integrity": ["sha"],
+      "prf": ["sha"],
+      "dhGroup": [14, 5],
+      "lifetime": 86400
+    }
+  ]
+}

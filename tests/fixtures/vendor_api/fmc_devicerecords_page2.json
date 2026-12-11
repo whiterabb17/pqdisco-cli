@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "0b4e6f1a-3333-11ee-9a6a-7b6f5b0c1a03",
+      "type": "Device",
+      "name": "ftd-dc-01",
+      "hostName": "ftd-dc-01.acme.example",
+      "model": "Cisco Secure Firewall 3110 Threat Defense",
+      "sw_version": "7.6.0",
+      "ftdMode": "ROUTED"
+    }
+  ],
+  "paging": {"offset": 2, "limit": 2, "count": 3, "pages": 2}
+}
