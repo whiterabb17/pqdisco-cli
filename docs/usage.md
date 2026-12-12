@@ -124,3 +124,10 @@ from plugins; see [plugin-contract.md](plugin-contract.md).
 | `AGENT_HMAC_KEY` | Shared key for signing and verifying agent evidence packs |
 | `WINRM_USER`, `WINRM_PASSWORD` | Default WinRM credentials (per-device `username` + `credential_env` take precedence) |
 | `SSH_USER`, `SSH_PASSWORD`, `SSH_KEY_PATH` | Default SSH credentials for remote collection and jump hosts |
+
+## Enterprise-only surfaces
+
+Firmware LMS/XMSS/CMS scanning, CI/CD signing discovery, and HSM inventory are **not** in this
+package. They ship in PQDisco Enterprise as license features `firmware_signing`, `cicd_signing`,
+and `hsm`. Live verification for those and for appliance adapters is tracked in the Enterprise
+`docs/LIVE_TESTING.md` matrix.

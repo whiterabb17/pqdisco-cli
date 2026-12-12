@@ -731,10 +731,12 @@ def export_customer_reports(
     exec_md = render_executive_report(findings, profile, readiness)
     tech_md = render_technician_report(findings, profile, readiness)
 
+    from pqdisco.storage import write_text
+
     p_exec = jail_under(out_dir, out_dir / exec_name)
     p_tech = jail_under(out_dir, out_dir / tech_name)
-    p_exec.write_text(exec_md, encoding="utf-8")
-    p_tech.write_text(tech_md, encoding="utf-8")
+    write_text(p_exec, exec_md)
+    write_text(p_tech, tech_md)
     written.extend([p_exec, p_tech])
 
     p_exec_html = jail_under(out_dir, out_dir / Path(exec_name).with_suffix(".html").name)
@@ -753,21 +755,15 @@ def export_customer_reports(
         profile=profile,
         toc_items=_technician_toc(),
     )
-    p_exec_html.write_text(
-        exec_html,
-        encoding="utf-8",
-    )
-    p_tech_html.write_text(
-        tech_html,
-        encoding="utf-8",
-    )
+    write_text(p_exec_html, exec_html)
+    write_text(p_tech_html, tech_html)
     written.extend([p_exec_html, p_tech_html])
 
     # Machine-readable readiness JSON
     import json
 
     rag_path = out_dir / "readiness.json"
-    rag_path.write_text(json.dumps(readiness, indent=2), encoding="utf-8")
+    write_text(rag_path, json.dumps(readiness, indent=2))
     written.append(rag_path)
 
     snap = snapshot_readiness(out_dir, rid, readiness=readiness)

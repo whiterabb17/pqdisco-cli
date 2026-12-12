@@ -146,10 +146,12 @@ def normalize_finding(raw: dict[str, Any], default_collector: str = "import") ->
 
 
 def load_path(path: Path) -> list[dict[str, Any]]:
+    from pqdisco.storage import read_bytes
+
     if not path.exists():
         return []
-    # PowerShell Set-Content often writes UTF-8 BOM
-    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    # PowerShell Set-Content often writes UTF-8 BOM; storage decrypts PQDENC1.
+    text = read_bytes(path).decode("utf-8-sig", errors="replace")
     if path.suffix.lower() == ".jsonl":
         return [normalize_finding(x, default_collector=path.stem) for x in loads_jsonl(text)]
     try:
@@ -198,6 +200,7 @@ _SCOPED_PREFIXES = (
     "azure_",
     "acdi_",
     "artifact_scan_",
+    "enterprise_",
 )
 
 
@@ -306,5 +309,6 @@ def merge_dir(raw_dir: Path, *, customer_id: str | None = None) -> list[dict[str
 def write_jsonl(path: Path, findings: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     from pqdisco.schema import dumps_jsonl
+    from pqdisco.storage import write_text
 
-    path.write_text(dumps_jsonl(findings), encoding="utf-8")
+    write_text(path, dumps_jsonl(findings))

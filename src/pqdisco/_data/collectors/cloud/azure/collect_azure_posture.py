@@ -1371,6 +1371,191 @@ def optional_pq_advisory(findings: list[dict[str, Any]]) -> None:
     )
 
 
+# Algorithm tokens deliberately avoid the letters MLKEM so scoring does not treat a gap as PQ-ready.
+_QSP_SPECS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "entra_login_mlkem",
+        "needles": ("entra", "ml-kem"),
+        "algorithm": "qsp_entra_login_gap",
+        "key": "entra-qsp-login-mlkem",
+        "host": "qsp:entra-login",
+        "next_action": (
+            "Track Microsoft QSP until Entra login offers a hybrid ML-KEM group, then re-probe with OpenSSL 3.5+."
+        ),
+    },
+    {
+        "id": "key_vault_pq_key_types",
+        "needles": ("key vault", "ml-kem"),
+        "algorithm": "qsp_key_vault_gap",
+        "key": "entra-qsp-kv-pq-keys",
+        "host": "qsp:key-vault",
+        "next_action": (
+            "Track Microsoft QSP until Key Vault and Managed HSM expose ML-KEM and ML-DSA key types."
+        ),
+    },
+)
+_PQ_KEY_MARKERS = ("ml-kem", "mlkem", "ml-dsa", "mldsa", "kyber", "dilithium")
+
+
+def load_microsoft_roadmap(path: Path | None = None) -> dict[str, Any]:
+    """Microsoft block of ``vendor_roadmaps.yaml`` (empty dict if the file cannot be read)."""
+    import yaml
+
+    rules = Path(path) if path else (_ROOT / "rules" / "vendor_roadmaps.yaml")
+    try:
+        data = yaml.safe_load(rules.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    block = data.get("microsoft") if isinstance(data, dict) else None
+    return block if isinstance(block, dict) else {}
+
+
+def qsp_gap_text(roadmap: dict[str, Any], spec: dict[str, Any]) -> str:
+    gaps = [str(item) for item in roadmap.get("gaps") or []]
+    needles = tuple(str(n).lower() for n in spec["needles"])
+    for gap in gaps:
+        low = gap.lower()
+        if all(needle in low for needle in needles):
+            return gap
+    return str(spec["next_action"])
+
+
+def pq_key_types_observed(findings: list[dict[str, Any]]) -> bool:
+    """True when a Key Vault or Managed HSM key already uses an ML-KEM / ML-DSA type."""
+    for finding in findings:
+        if finding.get("collector") not in {"azure.key_vault.key", "azure.managed_hsm.key"}:
+            continue
+        key = (finding.get("evidence") or {}).get("key") or {}
+        blob = " ".join(
+            str(part)
+            for part in (
+                *(finding.get("algorithms") or []),
+                key.get("kty") if isinstance(key, dict) else "",
+                key.get("crv") if isinstance(key, dict) else "",
+            )
+        ).lower()
+        if any(marker in blob for marker in _PQ_KEY_MARKERS):
+            return True
+    return False
+
+
+def entra_qsp_roadmap_gaps(
+    findings: list[dict[str, Any]],
+    *,
+    tenant_id: str | None = None,
+    roadmap: dict[str, Any] | None = None,
+    hybrid: dict[str, Any] | None = None,
+) -> None:
+    """Standalone QSP roadmap-gap findings when Azure collection is enabled.
+
+    Open gaps set ``evidence.roadmap_gap`` to a stable id so POA&M records them as
+    ``vendor_dependency``. A gap that the probe or key inventory has already observed
+    stays in the run (so a prior item can close) but is not an open roadmap gap.
+    """
+    ms = roadmap if roadmap is not None else load_microsoft_roadmap()
+    hybrid = hybrid or {}
+    login_observed = bool(hybrid.get("selected"))
+    vault_observed = pq_key_types_observed(findings)
+    tid = tenant_id or "common"
+    for spec in _QSP_SPECS:
+        observed = login_observed if spec["id"] == "entra_login_mlkem" else vault_observed
+        gap_text = qsp_gap_text(ms, spec)
+        evidence: dict[str, Any] = {
+            "vendor_managed": True,
+            "qsp": True,
+            "gap_id": spec["id"],
+            "gap": gap_text,
+            "tenant_id": tid,
+            "note": gap_text,
+            "source": "vendor_roadmaps.yaml",
+            "commitment": ms.get("commitment"),
+            "next_action": spec["next_action"],
+            "observed": observed,
+        }
+        if spec["id"] == "entra_login_mlkem" and hybrid:
+            evidence["hybrid_mlkem"] = {
+                key: hybrid.get(key)
+                for key in ("offered", "selected", "negotiated_group", "openssl_version", "reason", "group")
+            }
+        if not observed:
+            evidence["roadmap_gap"] = spec["id"]
+        findings.append(
+            _cloud_finding(
+                host=spec["host"],
+                algorithms=["qsp_gap", spec["algorithm"]],
+                evidence=evidence,
+                collector="azure.entra.qsp",
+                key=f"{spec['key']}|{tid}",
+                confidence=CONFIDENCE_CONFIG,
+            )
+        )
+
+
+def probe_entra_login_mlkem(
+    findings: list[dict[str, Any]],
+    *,
+    tenant_id: str = "common",
+    hybrid: dict[str, Any] | None = None,
+    **offer_kw: Any,
+) -> dict[str, Any]:
+    """Offer the hybrid ML-KEM group to the Entra login endpoint when OpenSSL is 3.5+.
+
+    ``hybrid`` or ``offer_kw`` (``version_text``, ``s_client_text``, ``runner``) keep tests
+    off the network. The standalone QSP finding owns the POA&M roadmap gap; this finding
+    only records what the client offered and what the server selected.
+    """
+    host = "login.microsoftonline.com"
+    if hybrid is None:
+        sys.path.insert(0, str(_ROOT / "collectors" / "network"))
+        from tls_ssh_probe import offer_hybrid_mlkem_group  # type: ignore
+
+        hybrid = offer_hybrid_mlkem_group(host, 443, sni=host, **offer_kw)
+    selected = bool(hybrid.get("selected"))
+    offered = bool(hybrid.get("offered"))
+    negotiated = hybrid.get("negotiated_group")
+    if hybrid.get("reason") == "handshake_error":
+        algorithms = ["Entra_login_TLS_probe_error"]
+        confidence = CONFIDENCE_ADVISORY
+        note = "Hybrid ML-KEM offer failed before a group was negotiated."
+    elif selected and negotiated:
+        algorithms = ["Entra_login_TLS", str(negotiated)]
+        confidence = CONFIDENCE_CONFIG
+        note = "Entra login selected the offered hybrid ML-KEM group."
+    elif offered:
+        algorithms = ["Entra_login_TLS", "classical_kex_only"]
+        confidence = CONFIDENCE_CONFIG
+        note = "Offered the hybrid ML-KEM group; Entra login did not select it."
+    else:
+        algorithms = ["Entra_login_TLS", "hybrid_group_not_offered"]
+        confidence = CONFIDENCE_CONFIG
+        note = "Local OpenSSL cannot offer the hybrid ML-KEM group (need OpenSSL 3.5+)."
+    evidence: dict[str, Any] = {
+        "probe": "openssl_s_client",
+        "group_offered": hybrid.get("group"),
+        "offered": offered,
+        "selected": selected,
+        "negotiated_group": negotiated,
+        "openssl_version": hybrid.get("openssl_version"),
+        "reason": hybrid.get("reason"),
+        "tenant_id": tenant_id,
+        "note": note,
+        "vendor_managed": True,
+    }
+    if hybrid.get("error") and hybrid.get("reason") == "handshake_error":
+        evidence["error"] = hybrid["error"]
+    findings.append(
+        _cloud_finding(
+            host=host,
+            algorithms=algorithms,
+            evidence=evidence,
+            collector="azure.entra.mlkem_probe",
+            key=f"entra-mlkem-probe|{tenant_id}",
+            confidence=confidence,
+        )
+    )
+    return hybrid
+
+
 def _try_sdk_enrichment(sub: str | None, findings: list[dict[str, Any]]) -> None:
     """Best-effort SDK pass; findings already come from az CLI."""
     if not sub:
@@ -1471,6 +1656,13 @@ def collect(profile: dict[str, Any]) -> list[dict[str, Any]]:
         collect_entra_signing_keys(findings, az_cfg.get("tenant_id"))
     if az_cfg.get("pq_advisory", False):
         optional_pq_advisory(findings)
+    hybrid: dict[str, Any] | None = None
+    if az_cfg.get("probe_entra_mlkem", True):
+        hybrid = probe_entra_login_mlkem(
+            findings, tenant_id=str(az_cfg.get("tenant_id") or "common")
+        )
+    if az_cfg.get("check_entra_qsp_gaps", True):
+        entra_qsp_roadmap_gaps(findings, tenant_id=az_cfg.get("tenant_id"), hybrid=hybrid)
 
     _try_sdk_enrichment(sub, findings)
 

@@ -9,6 +9,7 @@ Plugins are ordinary installed distributions that declare entry points in these 
 ``pqdisco.report_themes``      ``ReportTheme`` (or list / factory)
 ``pqdisco.pdf_renderers``      ``PdfRenderer`` (or factory)
 ``pqdisco.doctor_checks``      callable ``check(report)`` appending ``DoctorReport`` results
+``pqdisco.storage``            ``Storage`` / ``StoragePlugin`` (first wins; default PlainStore)
 =============================  ==========================================================
 
 Applications that embed pqdisco (a launcher that wraps ``pqdisco.cli.main``) can instead add
@@ -36,7 +37,16 @@ GROUP_SECTIONS = "pqdisco.report_sections"
 GROUP_THEMES = "pqdisco.report_themes"
 GROUP_PDF = "pqdisco.pdf_renderers"
 GROUP_DOCTOR = "pqdisco.doctor_checks"
-GROUPS = (GROUP_CLI, GROUP_EXPORTERS, GROUP_SECTIONS, GROUP_THEMES, GROUP_PDF, GROUP_DOCTOR)
+GROUP_STORAGE = "pqdisco.storage"
+GROUPS = (
+    GROUP_CLI,
+    GROUP_EXPORTERS,
+    GROUP_SECTIONS,
+    GROUP_THEMES,
+    GROUP_PDF,
+    GROUP_DOCTOR,
+    GROUP_STORAGE,
+)
 
 DISABLE_ENV = "PQDISCO_DISABLE_PLUGINS"
 
@@ -194,6 +204,11 @@ def pdf_renderer() -> PdfRenderer | None:
 
 def doctor_checks() -> list[Callable[[Any], None]]:
     return list(_load(GROUP_DOCTOR, None))
+
+
+def storage_plugins() -> list[Any]:
+    """Raw objects from ``pqdisco.storage`` (first usable store wins in ``pqdisco.storage.get``)."""
+    return list(_load(GROUP_STORAGE, None))
 
 
 def installed() -> dict[str, list[str]]:

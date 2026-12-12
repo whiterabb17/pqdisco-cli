@@ -39,13 +39,6 @@ def _version_of(exe: Path) -> tuple[int, int, int] | None:
         return None
 
 
-def _is_usable(exe: Path) -> bool:
-    if not exe.is_file():
-        return False
-    ver = _version_of(exe)
-    return ver is not None and ver >= MIN_VERSION
-
-
 def _iter_path_candidates() -> Iterator[Path]:
     # Current process first when already 3.14+
     cur = Path(sys.executable)
@@ -155,12 +148,6 @@ def discover_python(*, min_version: tuple[int, int] = MIN_VERSION) -> Path | Non
         if ver is not None and ver >= want:
             return cand.resolve()
     return None
-
-
-def discover_python_or_current() -> Path:
-    """Prefer discovered 3.14+; fall back to sys.executable."""
-    found = discover_python()
-    return found if found is not None else Path(sys.executable).resolve()
 
 
 def format_search_order() -> str:

@@ -201,9 +201,12 @@ def write_self_test_findings(out_raw: Path, customer_id: str | None = None) -> l
 
 def _scoped_name(filename: str, customer_id: str | None) -> str:
     """Prefix collector outputs with customer id when available."""
+    from pqdisco.run_manifest import coerce_path_id
+
     cust = (customer_id or "").strip()
     if not cust:
         return filename
+    cust = coerce_path_id(cust, field="customer_id", default="customer")
     if "." not in filename:
         return f"{filename}_{cust}"
     stem, suf = filename.rsplit(".", 1)
@@ -211,9 +214,12 @@ def _scoped_name(filename: str, customer_id: str | None) -> str:
 
 
 def load_profile(path: Path) -> dict[str, Any]:
+    from pqdisco.fsutil import read_yaml
     from pqdisco.profile import expand_profile
 
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw = read_yaml(path)
+    if not isinstance(raw, dict):
+        raw = {}
     return expand_profile(raw)
 
 
@@ -382,13 +388,18 @@ def run_acdi(profile: dict[str, Any], out_raw: Path, customer_id: str | None = N
             break
         if not cbom.is_file():
             continue
+        from pqdisco.storage import promote, read_bytes
+
+        promote(cbom)
         try:
-            doc = json.loads(cbom.read_text(encoding="utf-8-sig"))
-        except (OSError, json.JSONDecodeError):
+            doc = json.loads(read_bytes(cbom).decode("utf-8-sig"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             continue
         findings.extend(acdi_cbom_findings(doc, host=host, scan_path=scan_path))
+    from pqdisco.storage import write_text
+
     out_file = out_raw / _scoped_name("acdi.jsonl", customer_id)
-    out_file.write_text(dumps_jsonl(findings), encoding="utf-8")
+    write_text(out_file, dumps_jsonl(findings))
     return out_file
 
 
@@ -453,20 +464,25 @@ def run_artifact_scan(profile: dict[str, Any], out_raw: Path, customer_id: str |
         return None
     from pqdisco.artifacts import scan_paths
 
+    from pqdisco.storage import write_text
+
     findings = scan_paths(platform.node(), paths[:20], collector="artifact_scan")
     out_file = out_raw / _scoped_name("artifact_scan.jsonl", customer_id)
-    out_file.write_text(dumps_jsonl(findings), encoding="utf-8")
+    write_text(out_file, dumps_jsonl(findings))
     return out_file
 
 
 def collect_host(profile: dict[str, Any], out_dir: Path) -> list[Path]:
+    from pqdisco.storage import promote, write_text
+
     out_raw = out_dir / "raw"
     out_raw.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     system = platform.system().lower()
     customer_id = (profile.get("customer") or {}).get("id") or profile.get("profile_name")
     meta = out_raw / _scoped_name("collection_meta.json", customer_id)
-    meta.write_text(
+    write_text(
+        meta,
         json.dumps(
             {
                 "timestamp": utc_now(),
@@ -477,7 +493,6 @@ def collect_host(profile: dict[str, Any], out_dir: Path) -> list[Path]:
             },
             indent=2,
         ),
-        encoding="utf-8",
     )
     written.append(meta)
     if system == "windows" or os.name == "nt":
@@ -493,4 +508,8 @@ def collect_host(profile: dict[str, Any], out_dir: Path) -> list[Path]:
     from pqdisco.remote_collect import collect_remote_devices
 
     written.extend(collect_remote_devices(profile, out_raw))
-    return written
+    # Seal collector/subprocess plaintext outputs through the active store.
+    sealed: list[Path] = []
+    for path in written:
+        sealed.append(promote(path) if path.is_file() else path)
+    return sealed

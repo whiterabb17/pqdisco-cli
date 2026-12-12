@@ -226,8 +226,10 @@ def test_fortios_status_parses_and_never_echoes_token(monkeypatch):
         resp = {"version": "v7.6.1", "build": 3410, "results": {"model_name": "FortiGate-100F"}}
         return {"ok": True, "status": 200, "body_snippet": json.dumps(resp)}
 
-    out = fv._fortios_status({"host": "fw", "credential_env": "FGT_TOKEN", "api_cert_sha256": "ab"},
-                             request=fake_request)
+    from adapters.fortios import fortios_status
+
+    out = fortios_status({"host": "fw", "credential_env": "FGT_TOKEN", "api_cert_sha256": "ab"},
+                         request=fake_request)
     assert seen["path"] == "/api/v2/monitor/system/status" and seen["method"] == "GET"
     assert out["tls"] == "pinned"
     assert out["version"] == "7.6.1" and out["model"] == "FortiGate-100F"
@@ -239,6 +241,7 @@ def test_sfos_status_login_only(monkeypatch):
     seen = {}
 
     from urllib.parse import parse_qs
+    from adapters.sfos import sfos_status
 
     def fake_request(entry, method, port, path, headers, body=None):
         seen.update(method=method, port=port, path=path, reqxml=parse_qs(body.decode())["reqxml"][0])
@@ -246,7 +249,7 @@ def test_sfos_status_login_only(monkeypatch):
                 "body_snippet": '<Response APIVersion="2105.1"><Login><status>Authentication Successful</status>'
                                 "</Login></Response>"}
 
-    out = fv._sfos_status({"host": "xgs", "username": "api", "credential_env": "SFOS_PW"}, request=fake_request)
+    out = sfos_status({"host": "xgs", "username": "api", "credential_env": "SFOS_PW"}, request=fake_request)
     assert seen["port"] == 4444 and seen["method"] == "POST"
     assert "<Get>" not in seen["reqxml"] and "<Set" not in seen["reqxml"]
     assert "pw&lt;&amp;&gt;" in seen["reqxml"]
@@ -256,11 +259,13 @@ def test_sfos_status_login_only(monkeypatch):
 
 def test_credentials_refused_without_tls_verification(monkeypatch):
     monkeypatch.setenv("FGT_TOKEN", "s3cr3t-token-value")
+    from adapters.fortios import fortios_status
+
     entry = {"host": "example.fgt", "credential_env": "FGT_TOKEN"}
     assert fv.tls_mode(entry) is None
     res = fv._auth_request(entry, "GET", 443, "/x", {"Authorization": "Bearer s3cr3t"})
     assert res["ok"] is False and "tls verification required" in res["error"]
-    out = fv._fortios_status(entry)
+    out = fortios_status(entry)
     assert out["tls"] == "refused" and "error" in out and "s3cr3t" not in json.dumps(out)
     assert fv.tls_mode({"api_ca_bundle": "ca.pem"}) == "ca_bundle"
     assert fv.tls_mode({"api_insecure_tls": True}) == "insecure_opt_in"

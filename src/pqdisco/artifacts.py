@@ -15,14 +15,14 @@ import re
 import struct
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable, Iterable
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from pqdisco import certinfo
 from pqdisco.schema import make_finding
-
-CODE_SIGNING_EKU = "1.3.6.1.5.5.7.3.3"
 
 # ---------------------------------------------------------------------------
 # OpenSSH public keys (authorized_keys / *.pub / known_hosts style lines)
@@ -736,6 +736,23 @@ def parse_swanctl_sas(text: str) -> list[str]:
 
 # --- WireGuard -----------------------------------------------------------------------------------
 
+# PSK rotation hint. The symmetric PSK is an interim control; age comes from the config file mtime.
+WG_PSK_ROTATION_DAYS = 90
+
+
+def _wireguard_rotation(path: Path) -> dict[str, Any]:
+    """Config mtime and age in days. Never reads key material."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    when = datetime.fromtimestamp(mtime, timezone.utc).replace(microsecond=0)
+    age_days = max(0, int((time.time() - mtime) // 86400))
+    return {
+        "config_mtime": when.isoformat().replace("+00:00", "Z"),
+        "config_age_days": age_days,
+    }
+
 
 def parse_wireguard_conf(text: str) -> dict[str, Any]:
     """Per-peer PresharedKey presence. Key material is never returned (public keys as short hashes)."""
@@ -772,9 +789,13 @@ def parse_wireguard_conf(text: str) -> dict[str, Any]:
 
 
 def wireguard_config_fields(path: Path) -> tuple[list[str], dict[str, Any]]:
-    """(algorithms, evidence) for one WireGuard config. DPAPI / unreadable configs -> PSK unknown."""
+    """(algorithms, evidence) for one WireGuard config. DPAPI / unreadable configs -> PSK unknown.
+
+    Each peer gets ``config_mtime`` and ``config_age_days`` from the file mtime (rotation
+    planning). Private keys and preshared keys are never copied into the result.
+    """
     p = Path(path)
-    evidence: dict[str, Any] = {"path": str(p)}
+    evidence: dict[str, Any] = {"path": str(p), **_wireguard_rotation(p)}
     algorithms = ["WireGuard", "X25519"]
     if p.name.lower().endswith(".dpapi"):
         evidence.update(encrypted="dpapi", psk_status="unknown")
@@ -791,6 +812,13 @@ def wireguard_config_fields(path: Path) -> tuple[list[str], dict[str, Any]]:
     parsed = parse_wireguard_conf(text)
     peers = parsed["peers"]
     without = [pr for pr in peers if not pr["has_psk"]]
+    age_days = evidence.get("config_age_days")
+    for pr in peers:
+        pr["config_mtime"] = evidence.get("config_mtime")
+        pr["config_age_days"] = age_days
+        pr["psk_rotation_due"] = bool(
+            isinstance(age_days, int) and age_days >= WG_PSK_ROTATION_DAYS and pr.get("has_psk")
+        )
     evidence.update(
         has_private_key=parsed["interface"]["has_private_key"],
         peer_count=len(peers),

@@ -131,16 +131,18 @@ def export_reports(
 ) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
+    from pqdisco.storage import write_text
+
     md = render_markdown(findings, profile_name=profile_name)
     if "markdown" in formats or "md" in formats:
         p = out_dir / "report.md"
-        p.write_text(md, encoding="utf-8")
+        write_text(p, md)
         written.append(p)
     if "html" in formats:
         p = out_dir / "report.html"
-        p.write_text(
+        write_text(
+            p,
             render_html(md, title=f"Technical Inventory - {profile_name}", profile=profile),
-            encoding="utf-8",
         )
         written.append(p)
     return written

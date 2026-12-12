@@ -6,7 +6,16 @@ part of the versioned API.
 
 ## Unreleased
 
-_Nothing yet._
+### Added
+
+- `pqdisco.storage` group with default `PlainStore` (Enterprise may register envelope encryption).
+- Agent evidence signing with ECDSA P-384 / SHA-384 (Linux openssl, Windows ECDsaCng); `agent.require_signature`.
+- Deeper FortiOS / SFOS / UniFi appliance reads (`appliance_depth` / `local_session` on devices).
+
+### Notes
+
+- Firmware LMS/XMSS/CMS, CI/CD signing discovery, and HSM inventory are **Enterprise-only**
+  (license features `firmware_signing`, `cicd_signing`, `hsm`) — not part of this package.
 
 ## 2.0.0 — first public release
 

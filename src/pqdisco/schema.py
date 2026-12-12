@@ -28,17 +28,6 @@ SURFACES = frozenset(
     }
 )
 
-POSTURES = frozenset(
-    {
-        "remove",
-        "interim_cnsa1",
-        "target_cnsa2",
-        "pq_hybrid",
-        "ok_symmetric",
-        "unknown",
-    }
-)
-
 # Contract fields required for agent ingest / scoring / UI history
 CONTRACT_FIELDS = frozenset(
     {
@@ -78,7 +67,7 @@ def primary_rule_id(finding: dict[str, Any]) -> str:
 
 
 _NO_EVIDENCE_TOKENS = frozenset({
-    "ike_no_response", "collector_error", "collector_missing", "remote_ssh_stub", "unknown_tls",
+    "ike_no_response", "collector_error", "collector_missing", "unknown_tls",
 })
 _NO_EVIDENCE_SUFFIXES = ("_probe_error", "_probe_failed", "_unavailable")
 _NO_EVIDENCE_KEYS = ("error", "testssl_error")

@@ -1,27 +1,25 @@
-# Agent evidence signing (v1)
+# Agent evidence signing
 
 ## Checksums (required)
 
 Every evidence pack includes `SHA256SUMS` in GNU `sha256sum` format (`<hex>  <path>`).
 `pqdisco agent ingest` verifies all listed members; mismatch → reject.
 
-## Optional HMAC (`AGENT_HMAC_KEY`)
+## ECDSA P-384 / SHA-384 (preferred)
 
-For a shared secret between assessor and agent packaging:
+`pqdisco agent bundle` embeds a per-bundle **ECDSA P-384** private key as `signing_key.pem`
+and stores the public key under `out/agent-keys/<bundle_id>.pub.pem` on the assessor.
 
-1. Set the same `AGENT_HMAC_KEY` when building packs (linux `pack_evidence.py` / orchestrator
-   `build_agent_evidence_zip`) and when ingesting on the assessor.
-2. Include `SHA256SUMS.sig` containing the hex HMAC-SHA256 of the **exact** `SHA256SUMS` file bytes.
+- **Linux** (`pack_evidence.py`): `openssl dgst -sha384 -sign signing_key.pem`
+- **Windows** (`Collect-Agent.ps1`): `ECDsaCng` / `ECDsa.SignData(..., SHA384)`
 
-If `.sig` is present and `AGENT_HMAC_KEY` is set, ingest verifies HMAC. If the key is unset, v1 uses
-checksum-only verification (documented placeholder `SHA256SUMS.sig.placeholder` in customer packs).
+The pack includes binary `SHA256SUMS.ecdsa` (DER signature). Ingest verifies against the
+matching public key. Set `agent.require_signature: true` on the profile to fail closed when
+the signature is missing.
 
-## OpenSSL helper (optional)
+Algorithm is agile for a later ML-DSA swap; today the alg string is `ECDSA-P384-SHA384`.
 
-```bash
-export AGENT_HMAC_KEY='your-shared-secret'
-hmac="$(printf '%s' "$(cat SHA256SUMS)" | openssl dgst -sha256 -hmac "$AGENT_HMAC_KEY" | awk '{print $2}')"
-printf '%s\n' "$hmac" > SHA256SUMS.sig
-```
+## Legacy HMAC (`AGENT_HMAC_KEY`)
 
-Add `SHA256SUMS.sig` to the zip before returning it to the assessor.
+Optional shared-secret HMAC-SHA256 of `SHA256SUMS` bytes → `SHA256SUMS.sig`. Used when no
+ECDSA key is present. Prefer ECDSA for new engagements.

@@ -10,6 +10,7 @@ Profile: ``api_token_env`` / ``credential_env`` (default ``UNIFI_API_KEY``).
 
 from __future__ import annotations
 
+import json
 import urllib.parse
 from typing import Any
 
@@ -135,6 +136,110 @@ def unifi_status(entry: dict[str, Any], request: Request | None = None) -> dict[
         out["version"] = own["version"]
         if own["model"]:
             out["model"] = own["model"]
+    return out
+
+
+def unifi_local_wireguard(entry: dict[str, Any], request: Request | None = None) -> dict[str, Any]:
+    """Optional read-only local session: login → networkconf (PSK presence) → logout.
+
+    Requires ``username`` + ``credential_env`` (local UniFi OS user). Never returns PSK material.
+    ``live_verified`` stays False until a LIVE_TESTING pass.
+    """
+    request = request or auth_request
+    user = str(entry.get("username") or "")
+    password = env(entry.get("credential_env"))
+    if not user or not password:
+        return {"error": "local session needs username + credential_env", "live_verified": False}
+    port = api_port(entry, int(entry.get("port") or 443))
+    hdrs = {"Content-Type": "application/json", "Accept": "application/json"}
+    login_body = json.dumps({"username": user, "password": password}).encode()
+    login = request(entry, "POST", port, "/api/auth/login", hdrs, login_body)
+    out: dict[str, Any] = {
+        "endpoint": "UniFi local session networkconf",
+        "login_status": login.get("status"),
+        "session_closed": False,
+        "peers": [],
+        "live_verified": False,
+    }
+    if not login.get("ok"):
+        out["error"] = login.get("error") or f"login failed ({login.get('status')})"
+        return out
+    # Carry session cookies / CSRF from login onto subsequent calls.
+    sess = dict(hdrs)
+    resp_hdrs = login.get("headers") or {}
+    set_cookie = str(resp_hdrs.get("set-cookie") or "")
+    cookies: list[str] = []
+    token_cookie = ""
+    for part in set_cookie.replace("\n", ",").split(","):
+        nv = part.split(";", 1)[0].strip()
+        if "=" not in nv:
+            continue
+        cookies.append(nv)
+        name, _, val = nv.partition("=")
+        if name.strip().upper() == "TOKEN":
+            token_cookie = val.strip()
+    if cookies:
+        sess["Cookie"] = "; ".join(cookies)
+    csrf = str(
+        resp_hdrs.get("x-csrf-token")
+        or resp_hdrs.get("x-updated-csrf-token")
+        or ""
+    )
+    if not csrf and token_cookie:
+        # UniFi OS often embeds csrfToken inside the TOKEN JWT payload.
+        try:
+            import base64
+
+            payload = token_cookie.split(".")[1]
+            pad = "=" * (-len(payload) % 4)
+            data = json.loads(base64.urlsafe_b64decode(payload + pad).decode("utf-8"))
+            csrf = str(data.get("csrfToken") or data.get("csrf_token") or "")
+        except Exception:  # noqa: BLE001
+            csrf = ""
+    if csrf:
+        sess["X-CSRF-Token"] = csrf
+    try:
+        conf = request(entry, "GET", port, "/proxy/network/api/s/default/rest/networkconf", sess)
+        if not conf.get("ok"):
+            out["error"] = conf.get("error") or f"networkconf failed ({conf.get('status')})"
+            return out
+        # Refresh CSRF if the controller rotated it on GET.
+        upd = str((conf.get("headers") or {}).get("x-updated-csrf-token") or "")
+        if upd:
+            sess["X-CSRF-Token"] = upd
+        body = json_body(conf)
+        items = body if isinstance(body, list) else (body.get("data") if isinstance(body, dict) else [])
+        for item in items or []:
+            if not isinstance(item, dict):
+                continue
+            vpn = str(item.get("vpn_type") or item.get("purpose") or "").lower()
+            has_psk = bool(
+                item.get("x_ipsecpresharedkey")
+                or item.get("x_ipsec_pre_shared_key")
+                or item.get("psk")
+                or item.get("wireguard_client_preshared_key")
+                or item.get("wireguard_server_preshared_key")
+            )
+            if (
+                "wireguard" in vpn
+                or "ipsec" in vpn
+                or "l2tp" in vpn
+                or "site-to-site" in vpn
+                or "site-vpn" in vpn
+                or "remote-user" in vpn
+                or has_psk
+            ):
+                out["peers"].append(
+                    {
+                        "name": item.get("name"),
+                        "vpn_type": item.get("vpn_type") or item.get("purpose"),
+                        "has_psk": has_psk,
+                    }
+                )
+    finally:
+        logout = request(entry, "POST", port, "/api/auth/logout", sess)
+        out["session_closed"] = bool(logout.get("ok") or logout.get("status") in {200, 204})
+        out["logout_status"] = logout.get("status")
     return out
 
 

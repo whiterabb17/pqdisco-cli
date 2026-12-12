@@ -120,9 +120,17 @@ def test_collect_disabled_profile():
     assert findings[0]["confidence"] == CONFIDENCE_ADVISORY
 
 
+@patch("collect_azure_posture.probe_entra_login_mlkem", return_value={})
+@patch("collect_azure_posture.probe_entra_endpoint")
 @patch("collect_azure_posture._az")
 @patch("collect_azure_posture.shutil.which", return_value="/usr/bin/az")
-def test_collect_enabled_minimal_mock(mock_which, mock_az):
+def test_collect_enabled_minimal_mock(mock_which, mock_az, mock_endpoint, _mock_mlkem):
+    mock_endpoint.return_value = {
+        "surface": "cloud",
+        "collector": "azure.entra_endpoint",
+        "algorithms": ["tls_probe_skipped"],
+        "evidence": {},
+    }
     def fake_az(args):
         if args[:2] == ["account", "show"]:
             return {"id": "sub-123", "name": "Test Sub"}

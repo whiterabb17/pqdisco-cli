@@ -113,24 +113,40 @@ def _replace_with_retry(src: str, dst: Path, attempts: int = 40, delay: float = 
             time.sleep(delay)
 
 
+def read_text(path: Path, *, encoding: str = "utf-8") -> str:
+    """Read via the active :mod:`pqdisco.storage` store (decrypts when sealed)."""
+    from pqdisco.storage import read_text as _read_text
+
+    return _read_text(Path(path), encoding=encoding)
+
+
+def read_bytes(path: Path) -> bytes:
+    from pqdisco.storage import read_bytes as _read_bytes
+
+    return _read_bytes(Path(path))
+
+
+def read_yaml(path: Path) -> Any:
+    text = read_text(path)
+    return yaml.safe_load(text) or {}
+
+
+def read_json(path: Path) -> Any:
+    return json.loads(read_text(path))
+
+
 def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8") -> Path:
-    """Write via temp file in the same directory + os.replace (no torn files)."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding=encoding, newline="\n") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        _replace_with_retry(tmp_name, path)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-    return path
+    """Write via the active :mod:`pqdisco.storage` store (atomic; may encrypt)."""
+    from pqdisco.storage import write_text
+
+    return write_text(Path(path), text, encoding=encoding)
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> Path:
+    """Write bytes via the active storage store (atomic; may encrypt)."""
+    from pqdisco.storage import write_bytes
+
+    return write_bytes(Path(path), data)
 
 
 def atomic_write_yaml(path: Path, data: Any) -> Path:

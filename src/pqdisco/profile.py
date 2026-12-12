@@ -12,6 +12,7 @@ VENDOR_PROBE_KEYS = (
     "model", "appliance_api", "api_port", "credential_env", "username", "api_token_env", "snmp_v3",
     "api_ca_bundle", "api_cert_sha256", "api_insecure_tls", "api_check_hostname",
     "api_host", "api_base_url", "api_flavor",
+    "appliance_depth", "local_session",
 )
 
 
@@ -20,7 +21,11 @@ def _probe_settings(src: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_customer_profile(path: Path) -> dict[str, Any]:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    from pqdisco.fsutil import read_yaml
+
+    data = read_yaml(path)
+    if not isinstance(data, dict):
+        data = {}
     return expand_profile(data)
 
 

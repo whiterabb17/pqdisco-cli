@@ -21,6 +21,7 @@ Pin plugins to a major version, for example `pqdisco>=2.0,<3`.
 | `pqdisco.report_themes` | `ReportTheme` | HTML shell of every report |
 | `pqdisco.pdf_renderers` | `PdfRenderer` | PDF output and `report --retry-pdf` |
 | `pqdisco.doctor_checks` | `check(report)` callable | `pqdisco doctor` |
+| `pqdisco.storage` | `Storage` instance, `StoragePlugin`, or zero-arg factory | durable workspace IO (`pqdisco.storage.get`) |
 
 For the four dataclass groups, an entry point may load an instance, a list or tuple of instances,
 or a zero-argument factory returning either. A factory may return an empty list, for example
