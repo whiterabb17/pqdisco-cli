@@ -1,0 +1,7 @@
+# Tokens / substrings that lab smoke expects in out/raw/*.jsonl after probe(+vendor SNMP).
+# One pattern per line; lines starting with # are ignored.
+# At least one match per non-comment line is required.
+TLSv1.2
+TLSv1.3
+ssh
+OpenSSH

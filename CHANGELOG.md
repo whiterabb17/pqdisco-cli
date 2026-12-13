@@ -6,16 +6,25 @@ part of the versioned API.
 
 ## Unreleased
 
+### Fixed
+
+- Doctor collector syntax checks compile in-memory and run `--help` with `python -B` (no
+  `__pycache__` writes), so `doctor` / Setup work in read-only Docker site-packages.
+
 ### Added
 
 - `pqdisco.storage` group with default `PlainStore` (Enterprise may register envelope encryption).
 - Agent evidence signing with ECDSA P-384 / SHA-384 (Linux openssl, Windows ECDsaCng); `agent.require_signature`.
 - Deeper FortiOS / SFOS / UniFi appliance reads (`appliance_depth` / `local_session` on devices).
+- Docker **protocol probe lab** under `lab/` (TLS/SSH/SNMPv3/IKE fixtures; host or client runner via
+  `lab/scripts/lab.sh` / `lab.ps1`). Appliance/agent/cloud live matrix remains in Enterprise.
 
 ### Notes
 
 - Firmware LMS/XMSS/CMS, CI/CD signing discovery, and HSM inventory are **Enterprise-only**
   (license features `firmware_signing`, `cicd_signing`, `hsm`) — not part of this package.
+- Remaining hardening thin spots (agent packs, `live_verified` scoring, seal paths) are tracked as
+  HC-* tickets in Enterprise `docs/TODO-hardening-closeout.md`.
 
 ## 2.0.0 — first public release
 

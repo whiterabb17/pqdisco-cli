@@ -1,0 +1,46 @@
+# Optional protocol lab smoke — not required on every PR.
+# Runs on schedule (nightly) and workflow_dispatch so Docker fixture failures
+# do not block the main CI job.
+
+name: Lab smoke
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * *"  # ~05:17 UTC daily
+
+permissions:
+  contents: read
+
+jobs:
+  protocol-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          allow-prereleases: true
+
+      - name: Install pqdisco (editable + probe extras)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,remote,snmp]"
+          pip install sslyze || true
+
+      - name: Install ike-scan (best-effort)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ike-scan || true
+
+      - name: Protocol lab smoke
+        env:
+          LAB_SNMP_AUTH: lab-snmp-auth-ci
+          LAB_SNMP_PRIV: lab-snmp-priv-ci
+        run: |
+          chmod +x lab/scripts/lab.sh
+          ./lab/scripts/lab.sh smoke
+
+      - name: Tear down
+        if: always()
+        run: ./lab/scripts/lab.sh down || true

@@ -14,7 +14,6 @@ import io
 import json
 import os
 import platform
-import py_compile
 import shutil
 import subprocess
 import sys
@@ -256,7 +255,14 @@ def _playwright_install_chromium() -> FixResult:
             False,
             f"playwright package install failed — {pip_result.detail}",
         )
-    code, out = _run([sys.executable, "-m", "playwright", "install", "chromium"], timeout=900)
+    # Prefer --with-deps so Docker/minimal hosts pull browser OS libs (e.g. libatomic).
+    code, out = _run(
+        [sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"],
+        timeout=900,
+    )
+    if code != 0:
+        # Non-root containers often cannot apt-install deps; retry browser-only.
+        code, out = _run([sys.executable, "-m", "playwright", "install", "chromium"], timeout=900)
     tail = out[-500:] if out else ""
     if code == 0:
         return FixResult("playwright_chromium", True, "playwright install chromium completed")
@@ -684,16 +690,21 @@ def _parse_ps1(path: Path) -> tuple[bool, str]:
 
 
 def _check_py_collector(path: Path) -> tuple[bool, str]:
+    """Syntax-check a collector without writing __pycache__ (Docker site-packages is often RO)."""
     try:
-        py_compile.compile(str(path), doraise=True)
-    except py_compile.PyCompileError as exc:
+        source = path.read_bytes()
+        compile(source, str(path), "exec")
+    except SyntaxError as exc:
         return False, f"syntax error: {exc}"
-    code, out = _run([sys.executable, str(path), "--help"], timeout=30)
+    except OSError as exc:
+        return False, f"unreadable: {exc}"
+    # -B: never write __pycache__ (Docker site-packages is often read-only for the app user).
+    code, out = _run([sys.executable, "-B", str(path), "--help"], timeout=30)
     if code == 0:
-        return True, "py_compile + --help OK"
+        return True, "compile + --help OK"
     if "unrecognized arguments" in out or "required" in out.lower() or "usage:" in out.lower():
-        return True, "py_compile OK (CLI expects args)"
-    return True, "py_compile OK"
+        return True, "compile OK (CLI expects args)"
+    return True, "compile OK"
 
 
 def _to_bash_path(path: Path) -> str:

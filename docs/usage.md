@@ -125,9 +125,25 @@ from plugins; see [plugin-contract.md](plugin-contract.md).
 | `WINRM_USER`, `WINRM_PASSWORD` | Default WinRM credentials (per-device `username` + `credential_env` take precedence) |
 | `SSH_USER`, `SSH_PASSWORD`, `SSH_KEY_PATH` | Default SSH credentials for remote collection and jump hosts |
 
+## Protocol probe lab (Docker)
+
+For repeatable TLS / SSH / SNMPv3 / IKE probing without customer gear, use the in-tree Docker lab:
+
+```bash
+pip install -e ".[dev,remote,snmp]"
+./lab/scripts/lab.sh init && ./lab/scripts/lab.sh smoke
+# Windows: .\lab\scripts\lab.ps1 init ; .\lab\scripts\lab.ps1 smoke
+```
+
+See [lab/README.md](../lab/README.md). Host mode probes `127.0.0.1` mapped ports; optional
+`client-probe` runs pqdisco inside the compose network. Appliance, agent, Azure/HSM, and UI
+verification stay in the Enterprise `docs/LIVE_TESTING.md` matrix.
+
 ## Enterprise-only surfaces
 
 Firmware LMS/XMSS/CMS scanning, CI/CD signing discovery, and HSM inventory are **not** in this
 package. They ship in PQDisco Enterprise as license features `firmware_signing`, `cicd_signing`,
 and `hsm`. Live verification for those and for appliance adapters is tracked in the Enterprise
-`docs/LIVE_TESTING.md` matrix.
+`docs/LIVE_TESTING.md` matrix. Acceptance tickets for remaining thin spots (agent signing,
+`live_verified` scoring, seal bypasses, Playwright) live in Enterprise
+`docs/TODO-hardening-closeout.md` (HC-* IDs).
