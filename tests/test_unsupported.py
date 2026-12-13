@@ -38,6 +38,37 @@ def test_server_2012_unsupported():
     assert scored.get("unsupported_equipment", {}).get("id") == "windows_server_2012"
 
 
+def test_tls13_evidence_mention_does_not_relabel_as_legacy():
+    rules = load_rules(rules_dir())
+    modern = normalize_finding(
+        {
+            "host": "web",
+            "surface": "tls",
+            "algorithms": ["TLS 1.3", "AES_256_GCM"],
+            "evidence": {"note": "probe also checked TLS 1.0"},
+            "collector": "tls",
+        }
+    )
+    scored, _ = score_findings([modern], rules)
+    reason = str(scored[0].get("reason") or "")
+    matched = scored[0].get("unsupported_equipment") or {}
+    assert matched.get("id") != "tls10_tls11_stack"
+    assert "TLS 1.0/1.1/SSLv3 must be eliminated" not in reason
+
+    legacy = normalize_finding(
+        {
+            "host": "web",
+            "surface": "tls",
+            "algorithms": ["TLS 1.0"],
+            "collector": "tls",
+        }
+    )
+    scored_legacy, _ = score_findings([legacy], rules)
+    assert scored_legacy[0].get("unsupported_equipment", {}).get("id") == "tls10_tls11_stack"
+    legacy_reason = str(scored_legacy[0].get("reason") or "")
+    assert "Legacy TLS" in legacy_reason or "TLS 1.0/1.1/SSLv3 must be eliminated" in legacy_reason
+
+
 def test_report_includes_unsupported_section():
     rules = load_rules(rules_dir())
     f = normalize_finding(

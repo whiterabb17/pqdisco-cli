@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import json
+import hashlib
+import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +14,11 @@ import yaml
 
 from pqdisco.paths import rules_dir
 from pqdisco.run_manifest import sanitize_path_id
+
+_SSH_WEAK_DH = re.compile(
+    r"(?<![a-z0-9-])(?:diffie-hellman-group1(?![0-9])|diffie-hellman-group14-sha1)(?![a-z0-9-])",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -25,6 +31,7 @@ class ConfigAction:
     posture: str
     issue: str
     filename: str
+    rel: str = ""
 
 
 def _templates_dir() -> Path:
@@ -80,10 +87,11 @@ def _classify_template(finding: dict[str, Any]) -> str | None:
     legacy_tls = any(
         x in algs for x in ("tlsv1.0", "tls 1.0", "tlsv1.1", "tls 1.1", "sslv3")
     )
-    # Do not treat the token "enabled" alone as legacy TLS (cipher suites also use it).
-    if legacy_tls and ("schannel" in algs or "schannel" in path or surface in {"config", "tls", "host"}):
-        if "schannel-cipher" not in algs:
-            return "schannel_disable_legacy_tls"
+    # Require an explicit Schannel signal. A plain tls/host/config surface with
+    # TLS 1.0 (e.g. network.tls_ssh_probe) must not pick the Windows .ps1 template.
+    schannel_signal = "schannel" in algs or "schannel" in path
+    if legacy_tls and schannel_signal and "schannel-cipher" not in algs:
+        return "schannel_disable_legacy_tls"
 
     if "schannel-cipher" in algs or (
         "schannel" in algs and posture in {"remove", "interim_cnsa1"} and not legacy_tls
@@ -95,7 +103,7 @@ def _classify_template(finding: dict[str, Any]) -> str | None:
 
     if surface == "ssh" or "kexalgorithms" in algs or "sshd" in algs:
         return "sshd_pq_kex"
-    if any(x in algs for x in ("diffie-hellman-group1", "diffie-hellman-group14-sha1")):
+    if _SSH_WEAK_DH.search(algs):
         return "sshd_pq_kex"
 
     if posture == "remove":
@@ -103,11 +111,35 @@ def _classify_template(finding: dict[str, Any]) -> str | None:
     return None
 
 
+def _path_segment(value: str, *, field: str) -> str:
+    """One path segment. ``sanitize_path_id`` rejects traversal; labels fall back to a safe id."""
+    from pqdisco.run_manifest import coerce_path_id
+
+    text = str(value or "").strip() or "item"
+    try:
+        seg = sanitize_path_id(text, field=field)
+    except ValueError:
+        seg = coerce_path_id(text, field=field, default="item")
+    if ".." in seg or "/" in seg or "\\" in seg or seg.startswith(("/", "\\")):
+        return "item"
+    return seg
+
+
+def _snippet_name(action_host: str, surface: str, template_id: str, filename: str, short: str) -> str:
+    suffix = Path(filename).suffix.lower()
+    if suffix not in {".md", ".conf", ".ps1"}:
+        suffix = ".md"
+    device = _path_segment(action_host, field="device")
+    surface_seg = _path_segment(surface or "surface", field="surface")
+    template_seg = _path_segment(template_id, field="template")
+    return f"{device}-{surface_seg}-{template_seg}-{short}{suffix}"
+
+
 def select_config_actions(findings: list[dict[str, Any]]) -> list[ConfigAction]:
     index = _load_index()
     templates = index.get("templates") or {}
     actions: list[ConfigAction] = []
-    seen: set[str] = set()
+    seen_counts: dict[str, int] = {}
     for f in findings:
         if not isinstance(f, dict):
             continue
@@ -123,22 +155,26 @@ def select_config_actions(findings: list[dict[str, Any]]) -> list[ConfigAction]:
                 field="host_id",
             )
         except ValueError:
-            host_id = "unknown"
-        key = f"{host_id}:{tid}"
-        if key in seen:
-            continue
-        seen.add(key)
+            host_id = _path_segment(str(f.get("host_id") or host), field="host_id")
+        surface = str(f.get("surface") or "")
+        posture = str(f.get("posture") or "unknown")
         issue = str(f.get("reason") or _alg_blob(f) or "strengthen crypto")[:200]
+        identity = "\n".join([host, surface, posture, issue, tid])
+        n = seen_counts.get(identity, 0)
+        seen_counts[identity] = n + 1
+        short = hashlib.sha256(f"{identity}\n{n}".encode("utf-8")).hexdigest()[:8]
+        rel_name = _snippet_name(host, surface, tid, filename, short)
         actions.append(
             ConfigAction(
                 template_id=tid,
                 finding=f,
                 host=host,
                 host_id=host_id,
-                surface=str(f.get("surface") or ""),
-                posture=str(f.get("posture") or "unknown"),
+                surface=surface,
+                posture=posture,
                 issue=issue,
                 filename=filename,
+                rel=f"{host_id}/{rel_name}",
             )
         )
     return actions
@@ -176,7 +212,6 @@ def render_action(
         )
     else:
         body = src.read_text(encoding="utf-8")
-    ev = _evidence_dict(action.finding)
     mapping = {
         "host": action.host,
         "host_id": action.host_id,
@@ -184,15 +219,20 @@ def render_action(
         "run_id": run_id or str(action.finding.get("run_id") or ""),
         "issue": action.issue,
         "surface": action.surface,
-        "evidence_json": json.dumps(ev, ensure_ascii=False, default=str)[:2000],
+        "evidence_json": "",
     }
     text = _safe_subst(body, mapping)
-    if "DO NOT apply blindly" not in text and "do not apply blindly" not in text.lower():
-        text = (
-            f"# DO NOT apply blindly. Human review required. Validate with pqdisco probe.\n"
-            + text
-        )
-    rel = f"{action.host_id}/{action.filename}"
+    header = (
+        f"# Device: {action.host}\n"
+        f"# Surface: {action.surface}\n"
+        f"# Posture: {action.posture}\n"
+        f"# Issue: {action.issue}\n"
+        "# DO NOT apply blindly. Human review required. Validate with pqdisco probe.\n\n"
+    )
+    text = header + text
+    rel = action.rel or f"{action.host_id}/{_snippet_name(action.host, action.surface, action.template_id, action.filename, 'item')}"
+    if ".." in rel or rel.startswith(("/", "\\")) or "\\" in rel:
+        rel = f"{action.host_id}/item.md"
     return rel, text
 
 
@@ -229,7 +269,7 @@ def export_config_strengthening(
         "| Host | Surface | Posture | Issue | File |",
         "|------|---------|---------|-------|------|",
     ]
-    previews: list[tuple[ConfigAction, str]] = []
+    rows: list[dict[str, str]] = []
 
     for action in actions:
         rel, text = render_action(action, template_dir=template_dir, run_id=rid)
@@ -241,7 +281,16 @@ def export_config_strengthening(
             f"| {action.host} | {action.surface} | {action.posture} | "
             f"{action.issue.replace('|', '/')} | `{rel}` |"
         )
-        previews.append((action, text))
+        rows.append(
+            {
+                "host": action.host,
+                "surface": action.surface,
+                "posture": action.posture,
+                "issue": action.issue,
+                "rel": rel,
+                "template_id": action.template_id,
+            }
+        )
 
     if not actions:
         index_rows.append("| — | — | — | No actionable config exports for this run | — |")
@@ -254,24 +303,14 @@ def export_config_strengthening(
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for p in snippets_root.rglob("*"):
             if p.is_file():
-                zf.write(p, arcname=str(p.relative_to(snippets_root)))
+                zf.write(p, arcname=p.relative_to(snippets_root).as_posix())
     written.append(zip_path)
 
-    # Stash previews for report injection (callers may ignore)
-    profile.setdefault("_config_export_meta", {})
     profile["_config_export_meta"] = {
         "count": len(actions),
         "index": "config_snippets/INDEX.md",
         "zip": "config_snippets.zip",
-        "previews": [
-            {
-                "host": a.host,
-                "template_id": a.template_id,
-                "rel": f"{a.host_id}/{a.filename}",
-                "excerpt": (t[:400] + ("…" if len(t) > 400 else "")),
-            }
-            for a, t in previews[:12]
-        ],
+        "rows": rows,
     }
     return written
 
@@ -288,16 +327,22 @@ def markdown_config_section(profile: dict[str, Any]) -> str:
         "**Do not apply blindly** — review, then validate with `pqdisco probe`.",
         "",
         f"- Index: [`{meta.get('index')}`]({meta.get('index')})",
-        f"- Bundle: [`{meta.get('zip')}`]({meta.get('zip')}) ({meta.get('count', 0)} hosts/templates)",
+        f"- Bundle: [`{meta.get('zip')}`]({meta.get('zip')}) ({meta.get('count', 0)} findings)",
         "",
+        "| Device | Surface | Posture | Issue | File |",
+        "|--------|---------|---------|-------|------|",
     ]
-    for p in meta.get("previews") or []:
-        lines.append(f"### {p.get('host')} — `{p.get('rel')}`")
-        lines.append("")
-        lines.append("```")
-        lines.append(str(p.get("excerpt") or ""))
-        lines.append("```")
-        lines.append("")
+    rows = meta.get("rows") or []
+    if not rows:
+        lines.append("| — | — | — | No actionable config exports for this run | — |")
+    for row in rows:
+        issue = str(row.get("issue") or "").replace("|", "/")
+        rel = str(row.get("rel") or "")
+        lines.append(
+            f"| {row.get('host')} | {row.get('surface')} | {row.get('posture')} | "
+            f"{issue} | `config_snippets/{rel}` |"
+        )
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -312,10 +357,22 @@ def html_config_section(profile: dict[str, Any], *, escape) -> str:
         "<ul>",
         f"<li>Index: <code>{escape(meta.get('index'))}</code></li>",
         f"<li>Bundle: <code>{escape(meta.get('zip'))}</code> "
-        f"({escape(meta.get('count', 0))} hosts/templates)</li>",
+        f"({escape(str(meta.get('count', 0)))} findings)</li>",
         "</ul>",
+        "<table><thead><tr><th>Device</th><th>Surface</th><th>Posture</th><th>Issue</th><th>File</th></tr></thead><tbody>",
     ]
-    for p in meta.get("previews") or []:
-        parts.append(f"<h3>{escape(p.get('host'))} — <code>{escape(p.get('rel'))}</code></h3>")
-        parts.append(f"<pre>{escape(p.get('excerpt') or '')}</pre>")
+    rows = meta.get("rows") or []
+    if not rows:
+        parts.append("<tr><td colspan='5'>No actionable config exports for this run.</td></tr>")
+    for row in rows:
+        parts.append(
+            "<tr>"
+            f"<td>{escape(row.get('host'))}</td>"
+            f"<td>{escape(row.get('surface'))}</td>"
+            f"<td>{escape(row.get('posture'))}</td>"
+            f"<td>{escape(row.get('issue'))}</td>"
+            f"<td><code>config_snippets/{escape(row.get('rel'))}</code></td>"
+            "</tr>"
+        )
+    parts.append("</tbody></table>")
     return "".join(parts)

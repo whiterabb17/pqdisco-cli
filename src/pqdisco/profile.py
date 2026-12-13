@@ -384,16 +384,11 @@ def compute_readiness(
             "before declaring readiness."
         )
 
-    # Domain scores for executive dashboard
+    # Domain scores for executive dashboard. x509_chain and ike are the surfaces
+    # collectors actually emit for PKI and VPN.
     domains = {
-        "certificates_pki": _domain_rag(findings, surfaces={"cert"}),
-        "tls_web_services": _domain_rag(findings, surfaces={"tls"}),
-        "ssh_remote_access": _domain_rag(findings, surfaces={"ssh"}),
-        "vpn_firewall_network": _domain_rag(
-            findings, surfaces={"vendor", "config"}, roles=("firewall", "vpn", "wifi")
-        ),
-        "endpoints_servers": _domain_rag(findings, surfaces={"host", "lib"}),
-        "backup_identity_cloud": _domain_rag(findings, surfaces={"cloud", "vendor"}),
+        key: _domain_rag(findings, surfaces=surfaces, roles=roles)
+        for key, (surfaces, roles) in _DOMAIN_SPEC.items()
     }
 
     return {
@@ -415,11 +410,27 @@ def compute_readiness(
     }
 
 
-def _domain_rag(
+_DOMAIN_SPEC: dict[str, tuple[set[str], tuple[str, ...]]] = {
+    "certificates_pki": ({"cert", "x509_chain"}, ()),
+    "tls_web_services": ({"tls"}, ()),
+    "ssh_remote_access": ({"ssh"}, ()),
+    "vpn_firewall_network": ({"vendor", "config", "ike"}, ("firewall", "vpn", "wifi")),
+    "endpoints_servers": ({"host", "lib"}, ()),
+    "backup_identity_cloud": ({"cloud", "vendor"}, ()),
+}
+
+
+def domain_has_findings(findings: list[dict[str, Any]], key: str) -> bool:
+    """True when this readiness domain has at least one finding."""
+    surfaces, roles = _DOMAIN_SPEC.get(key, (set(), ()))
+    return bool(_domain_subset(findings, surfaces, roles))
+
+
+def _domain_subset(
     findings: list[dict[str, Any]],
     surfaces: set[str],
     roles: tuple[str, ...] = (),
-) -> str:
+) -> list[dict[str, Any]]:
     subset = []
     for f in findings:
         if f.get("surface") in surfaces:
@@ -428,6 +439,15 @@ def _domain_rag(
         role = str((f.get("evidence") or {}).get("role") or f.get("role") or "").lower()
         if roles and any(r in role for r in roles):
             subset.append(f)
+    return subset
+
+
+def _domain_rag(
+    findings: list[dict[str, Any]],
+    surfaces: set[str],
+    roles: tuple[str, ...] = (),
+) -> str:
+    subset = _domain_subset(findings, surfaces, roles)
     if not subset:
         return RAG_AMBER  # no evidence = incomplete
     if any(
