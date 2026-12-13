@@ -131,6 +131,7 @@ try {
 
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::Open($outZip, [System.IO.Compression.ZipArchiveMode]::Create).Dispose()
+  $zip = $null
   $zip = [System.IO.Compression.ZipFile]::Open($outZip, [System.IO.Compression.ZipArchiveMode]::Update)
   try {
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $manifestPath, "manifest.json") | Out-Null
@@ -140,59 +141,152 @@ try {
     }
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $sumsPath, "SHA256SUMS") | Out-Null
     # ECDSA P-384 / SHA-384. Bundle layout: signing_key.pem at zip root; script at agent/windows/.
-    $keyFile = $env:AGENT_ECDSA_PRIVATE_KEY_FILE
-    if (-not $keyFile -or -not (Test-Path $keyFile)) {
+    # Order: openssl → PS7 ImportFromPem → PS 5.1 CNG (PKCS#8). Fail-closed if key present and all fail
+    # unless AGENT_HMAC_KEY is set (legacy HMAC-SHA256 of SHA256SUMS → SHA256SUMS.sig).
+    function Get-AgentEcdsaKeyPath {
+      $keyFile = $env:AGENT_ECDSA_PRIVATE_KEY_FILE
+      if ($keyFile -and (Test-Path $keyFile)) { return (Resolve-Path $keyFile).Path }
       $candidates = @(
         (Join-Path $PSScriptRoot "..\..\signing_key.pem"),
         (Join-Path $PSScriptRoot "..\signing_key.pem"),
         (Join-Path $PSScriptRoot "signing_key.pem"),
         ".\signing_key.pem"
       )
-      $keyFile = $null
       foreach ($c in $candidates) {
-        if (Test-Path $c) { $keyFile = (Resolve-Path $c).Path; break }
+        if (Test-Path $c) { return (Resolve-Path $c).Path }
       }
+      return $null
     }
-    if ($keyFile -and (Test-Path $keyFile)) {
-      $sigBytes = $null
-      # Prefer openssl (DER) — works on Windows PowerShell 5.1 without ImportFromPem.
+    function ConvertFrom-Pkcs8Pem {
+      param([string]$PemText)
+      if ($PemText -notmatch '(?s)-----BEGIN PRIVATE KEY-----\s*([A-Za-z0-9+/=\r\n]+)\s*-----END PRIVATE KEY-----') {
+        throw "Unsupported PEM (need unencrypted PKCS#8 BEGIN PRIVATE KEY)"
+      }
+      $b64 = ($Matches[1] -replace '\s', '')
+      return [Convert]::FromBase64String($b64)
+    }
+    function Sign-Sha256SumsEcdsa {
+      param([string]$KeyPath, [string]$SumsFile)
+      $sumsBytes = [System.IO.File]::ReadAllBytes($SumsFile)
+      # 1) openssl — DER; works on PS 5.1 when openssl is on PATH.
+      # Swallow openssl failures so ImportFromPem / CNG can still run ($ErrorActionPreference=Stop).
       $openssl = Get-Command openssl -ErrorAction SilentlyContinue
       if ($openssl) {
-        $sigTmp = Join-Path $staging "SHA256SUMS.ecdsa.tmp"
-        & openssl dgst -sha384 -sign $keyFile -out $sigTmp $sumsPath 2>$null
-        if ($LASTEXITCODE -eq 0 -and (Test-Path $sigTmp)) {
-          $sigBytes = [System.IO.File]::ReadAllBytes($sigTmp)
-        }
-      }
-      if (-not $sigBytes) {
+        $sigTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("pqdisco-ecdsa-" + [guid]::NewGuid().ToString("n") + ".sig")
         try {
-          Add-Type -AssemblyName System.Security
-          $pem = [System.IO.File]::ReadAllText($keyFile)
-          $ecdsa = [System.Security.Cryptography.ECDsa]::Create()
-          # ImportFromPem requires .NET 5+ / PowerShell 7+
-          $ecdsa.ImportFromPem($pem)
-          $sumsBytes = [System.IO.File]::ReadAllBytes($sumsPath)
-          # IEEE P1363; ingest accepts P1363 or DER for P-384
-          $sigBytes = $ecdsa.SignData($sumsBytes, [System.Security.Cryptography.HashAlgorithmName]::SHA384)
-          $ecdsa.Dispose()
-        } catch {
-          Write-Warning "ECDSA signing skipped (need openssl or PowerShell 7+): $($_.Exception.Message)"
-          $sigBytes = $null
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          try {
+            & openssl dgst -sha384 -sign $KeyPath -out $sigTmp $SumsFile 2>$null | Out-Null
+          } catch {
+            # fall through
+          } finally {
+            $ErrorActionPreference = $prevEap
+          }
+          if ($LASTEXITCODE -eq 0 -and (Test-Path $sigTmp)) {
+            return ,[System.IO.File]::ReadAllBytes($sigTmp)
+          }
+        } finally {
+          if (Test-Path $sigTmp) { Remove-Item -Force $sigTmp -ErrorAction SilentlyContinue }
         }
       }
-      if ($sigBytes) {
-        $sigEntry = $zip.CreateEntry("SHA256SUMS.ecdsa")
-        $sigStream = $sigEntry.Open()
-        $sigStream.Write($sigBytes, 0, $sigBytes.Length)
-        $sigStream.Close()
-        $algEntry = $zip.CreateEntry("SHA256SUMS.ecdsa.alg")
-        $algWriter = New-Object System.IO.StreamWriter($algEntry.Open())
-        $algWriter.Write("ECDSA-P384-SHA384`n")
-        $algWriter.Close()
+      # 2) PowerShell 7+ / .NET 5+ ImportFromPem → IEEE P1363
+      # Call ImportFromPem directly inside try (no Get-Member / typed GetMethod gates).
+      try {
+        Add-Type -AssemblyName System.Security -ErrorAction SilentlyContinue
+        $pem = [System.IO.File]::ReadAllText($KeyPath)
+        $ecdsa = [System.Security.Cryptography.ECDsa]::Create()
+        try {
+          $ecdsa.ImportFromPem($pem)
+          $sig = $ecdsa.SignData($sumsBytes, [System.Security.Cryptography.HashAlgorithmName]::SHA384)
+          return ,$sig
+        } finally {
+          if ($ecdsa) { $ecdsa.Dispose() }
+        }
+      } catch {
+        # PS 5.1 / missing API → fall through to CNG
+      }
+      # 3) Windows PowerShell 5.1 — CNG PKCS#8 import + ECDsaCng.SignHash (P1363)
+      Add-Type -AssemblyName System.Core
+      $der = ConvertFrom-Pkcs8Pem -PemText ([System.IO.File]::ReadAllText($KeyPath))
+      $cng = [System.Security.Cryptography.CngKey]::Import(
+        $der,
+        [System.Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob
+      )
+      try {
+        $ecdsaCng = New-Object System.Security.Cryptography.ECDsaCng($cng)
+        try {
+          $sha = [System.Security.Cryptography.SHA384]::Create()
+          try {
+            $hash = $sha.ComputeHash($sumsBytes)
+            return ,$ecdsaCng.SignHash($hash)
+          } finally {
+            $sha.Dispose()
+          }
+        } finally {
+          $ecdsaCng.Dispose()
+        }
+      } finally {
+        $cng.Dispose()
       }
     }
+    function Write-ZipBytes {
+      param($Archive, [string]$EntryName, [byte[]]$Bytes)
+      $entry = $Archive.CreateEntry($EntryName)
+      $stream = $entry.Open()
+      try { $stream.Write($Bytes, 0, $Bytes.Length) } finally { $stream.Close() }
+    }
+    function Write-HmacSig {
+      param($Archive, [string]$SumsFile, [string]$HmacKey)
+      $sumsBytes = [System.IO.File]::ReadAllBytes($SumsFile)
+      $keyBytes = [System.Text.Encoding]::UTF8.GetBytes($HmacKey)
+      $hmac = New-Object System.Security.Cryptography.HMACSHA256(,$keyBytes)
+      try {
+        $digest = $hmac.ComputeHash($sumsBytes)
+        $hex = -join ($digest | ForEach-Object { $_.ToString("x2") })
+        $payload = [System.Text.Encoding]::UTF8.GetBytes($hex + "`n")
+        Write-ZipBytes -Archive $Archive -EntryName "SHA256SUMS.sig" -Bytes $payload
+      } finally {
+        $hmac.Dispose()
+      }
+    }
+
+    $keyFile = Get-AgentEcdsaKeyPath
+    $hmacKey = $env:AGENT_HMAC_KEY
+    $ecdsaOk = $false
+    if ($keyFile) {
+      try {
+        $sigBytes = Sign-Sha256SumsEcdsa -KeyPath $keyFile -SumsFile $sumsPath
+        if ($sigBytes -and $sigBytes.Length -gt 0) {
+          Write-ZipBytes -Archive $zip -EntryName "SHA256SUMS.ecdsa" -Bytes $sigBytes
+          Write-ZipBytes -Archive $zip -EntryName "SHA256SUMS.ecdsa.alg" -Bytes ([System.Text.Encoding]::UTF8.GetBytes("ECDSA-P384-SHA384`n"))
+          $ecdsaOk = $true
+        }
+      } catch {
+        Write-Warning "ECDSA signing failed: $($_.Exception.Message)"
+      }
+      if (-not $ecdsaOk) {
+        if ($hmacKey) {
+          Write-Warning "ECDSA failed; writing SHA256SUMS.sig via AGENT_HMAC_KEY fallback"
+          Write-HmacSig -Archive $zip -SumsFile $sumsPath -HmacKey $hmacKey
+        } else {
+          # Fail-closed: dispose and delete unsigned pack so -OutputZip is not left ingestible.
+          try { $zip.Dispose() } catch { }
+          $zip = $null
+          if (Test-Path $outZip) {
+            Remove-Item -Force $outZip
+            if (Test-Path $outZip) {
+              throw "ECDSA signing failed and could not delete unsigned pack at $outZip — remove it manually before retrying."
+            }
+          }
+          throw "ECDSA signing required (signing_key.pem present) but openssl / PS7 ImportFromPem / PS 5.1 CNG all failed. Set AGENT_HMAC_KEY for legacy fallback or fix the key toolchain."
+        }
+      }
+    } elseif ($hmacKey) {
+      Write-HmacSig -Archive $zip -SumsFile $sumsPath -HmacKey $hmacKey
+    }
   } finally {
-    $zip.Dispose()
+    if ($null -ne $zip) { $zip.Dispose() }
   }
 
   Write-Host "Wrote evidence pack: $outZip"

@@ -13,6 +13,9 @@ part of the versioned API.
 
 ### Added
 
+- HC-03: Windows `Collect-Agent.ps1` PS 5.1 CNG PKCS#8 ECDSA (openssl → PS7 → CNG), fail-closed
+  when `signing_key.pem` present, HMAC `SHA256SUMS.sig` fallback; `SIGNING.md` +
+  `scripts/agent_signing_smoke.ps1` / lab-smoke Windows job.
 - `pqdisco.storage` group with default `PlainStore` (Enterprise may register envelope encryption).
 - Agent evidence signing with ECDSA P-384 / SHA-384 (Linux openssl, Windows ECDsaCng); `agent.require_signature`.
 - Deeper FortiOS / SFOS / UniFi appliance reads (`appliance_depth` / `local_session` on devices).

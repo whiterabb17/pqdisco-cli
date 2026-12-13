@@ -44,3 +44,22 @@ jobs:
       - name: Tear down
         if: always()
         run: ./lab/scripts/lab.sh down || true
+
+  # HC-03 — Windows agent signing matrix (openssl / CNG / HMAC / fail-closed docs).
+  # Skips cleanly if invoked on non-Windows; this job pins windows-latest.
+  agent-signing:
+    name: agent signing smoke (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          allow-prereleases: true
+      - name: Install cryptography (keygen)
+        run: python -m pip install --upgrade pip cryptography
+      - name: Run agent_signing_smoke.ps1
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent_signing_smoke.ps1
