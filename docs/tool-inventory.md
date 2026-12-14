@@ -17,11 +17,14 @@ project licence.
 | Rule files | `_data/rules/` |
 | Example profiles | `_data/examples/` |
 
-## Optional external tools (not bundled)
+## Optional external tools (not bundled; doctor auto-installs)
 
-pqdisco never ships these. When one is present it is used; otherwise the matching step is skipped
-or falls back to a built-in method. Each keeps its own licence, which applies on the machine
-where you install it.
+pqdisco never ships these inside the package. `pqdisco doctor` always checks the host OS and
+architecture for each tool; `pqdisco doctor --fix` (or answering `y` at the prompt) runs the
+platform-correct install so they end up on the machine — pip, package manager, verified binary
+download, or pinned git clone as listed below. When a tool is still missing after doctor, the
+matching step is skipped or falls back to a built-in method. Each tool keeps its own licence on
+the machine where it is installed.
 
 | Tool | Licence | Used for | How pqdisco finds or installs it |
 |------|---------|----------|----------------------------------|
@@ -41,5 +44,6 @@ terms first.
 ## Readiness
 
 `pqdisco doctor` checks on Windows, Linux and macOS that every built-in collector parses or
-compiles and that the optional tools above are present. `pqdisco doctor --fix` (or answering `y`
-at the prompt) installs what is missing. Doctor only checks that acdi exists; it never runs it.
+compiles and that **acdi**, **sslyze**, **testssl.sh**, and **OpenSSL** are present (plus profile-
+gated extras such as Azure SDKs). `pqdisco doctor --fix` installs whatever is missing using the
+OS-matched path in the table above. Doctor only checks that acdi exists; it never runs it.

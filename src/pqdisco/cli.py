@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,7 +16,7 @@ from pqdisco.export_cbom import export_cbom
 from pqdisco.export_report import export_reports
 from pqdisco.merge import discover_customer_ids, merge_dir, write_jsonl
 from pqdisco import plugins
-from pqdisco.paths import WORKSPACE_ENV, collectors_dir, examples_dir, rules_dir, workspace_root
+from pqdisco.paths import WORKSPACE_ENV, collectors_dir, rules_dir, workspace_root
 from pqdisco.run_collectors import collect_host, load_profile, write_self_test_findings
 from pqdisco.score import load_rules, score_findings
 
@@ -76,28 +75,24 @@ def _print_doctor_summary_hint(profile_hint: str | None = None) -> None:
 def cmd_init(args: argparse.Namespace) -> int:
     # init creates a workspace where it is run (or at $PQDISCO_HOME), unlike lookups that fall back
     # to the user data dir when the cwd is not a workspace.
+    from pqdisco.profile_create import ensure_workspace
+
     env_home = os.environ.get(WORKSPACE_ENV, "").strip()
     root = Path(env_home).expanduser() if env_home else Path.cwd()
-    root.mkdir(parents=True, exist_ok=True)
-    examples = examples_dir()
-    example = examples / "targets.example.yaml"
-    dest = root / "targets.yaml"
-    if not dest.exists() and example.exists():
-        shutil.copy(example, dest)
-        print(f"Created {dest} from targets.example.yaml — edit before scanning.")
+    before_targets = (root / "targets.yaml").exists()
+    before_examples = {
+        name: (root / "profiles" / name).exists()
+        for name in ("customer_profile.example.yaml", "acme-corp.example.yaml")
+    }
+    ensure_workspace(root, copy_examples=True)
+    if not before_targets and (root / "targets.yaml").exists():
+        print(f"Created {root / 'targets.yaml'} from targets.example.yaml — edit before scanning.")
     else:
-        print(f"{dest} already exists or example missing.")
-    profiles_dir = root / "profiles"
-    profiles_dir.mkdir(exist_ok=True)
-    for name in ("customer_profile.example.yaml", "acme-corp.example.yaml"):
-        src = examples / name
-        cust_dest = profiles_dir / name
-        if src.exists() and not cust_dest.exists():
-            shutil.copy(src, cust_dest)
-            print(f"Created {cust_dest} — copy/rename per client and fill devices[].")
-    out = root / "out"
-    for sub in ("raw", "scored", "report", "runs", "jobs"):
-        (out / sub).mkdir(parents=True, exist_ok=True)
+        print(f"{root / 'targets.yaml'} already exists or example missing.")
+    for name, existed in before_examples.items():
+        dest = root / "profiles" / name
+        if not existed and dest.exists():
+            print(f"Created {dest} — or run `pqdisco create <id>` for a real client profile.")
     print(f"Workspace: {root}  (set {WORKSPACE_ENV} to use it from any directory)")
     print(f"Rules: {rules_dir()}")
     _print_auth_checklist()
@@ -106,7 +101,50 @@ def cmd_init(args: argparse.Namespace) -> int:
         _print_doctor_summary_hint(getattr(args, "profile", None))
     else:
         print("Tip: `pqdisco doctor` — add `--doctor` to init for a one-line health summary.")
-    print("Ready. Prefer: pqdisco engage --profile profiles/<client>.yaml")
+    print("Ready. Create a client: pqdisco create <customer-id>")
+    print("       Then engage:   pqdisco engage --profile profiles/<customer-id>.yaml")
+    return 0
+
+
+def cmd_create(args: argparse.Namespace) -> int:
+    """Create profiles/<id>.yaml interactively or from flags (UI/scripts)."""
+    from pqdisco.profile_create import create_from_args
+
+    interactive = None
+    if getattr(args, "yes", False) or getattr(args, "non_interactive", False):
+        interactive = False
+    try:
+        dest = create_from_args(
+            customer_id=args.customer_id,
+            name=args.name,
+            engagement=args.engagement,
+            ticket=args.ticket,
+            notes=args.notes,
+            confirmed=bool(args.confirmed),
+            contact_executive=args.contact_executive,
+            contact_technical=args.contact_technical,
+            device_specs=list(args.device or []),
+            force=bool(args.force),
+            non_interactive=bool(args.non_interactive or args.yes),
+            interactive=interactive,
+            root=Path(args.dir).expanduser() if args.dir else None,
+            init_workspace=not bool(args.no_init),
+        )
+    except FileExistsError as exc:
+        print(str(exc))
+        print("Hint: pass --force to overwrite, or choose another id.")
+        return 1
+    except ValueError as exc:
+        print(f"create failed: {exc}")
+        return 2
+
+    print(f"Created {dest}")
+    print("Next:")
+    print(f"  1. Review devices[] and authorization in {dest}")
+    print("  2. Set authorization.confirmed: true after written authorization")
+    print(f"  3. pqdisco engage --profile {dest.as_posix()}")
+    if not args.confirmed:
+        _print_auth_checklist()
     return 0
 
 
@@ -829,6 +867,67 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         help="Optional profile path for --doctor summary",
     )
     s.set_defaults(func=cmd_init)
+
+    s = sub.add_parser(
+        "create",
+        help="Create a customer profile (interactive prompts, or flags for UI/scripts)",
+    )
+    s.add_argument(
+        "customer_id",
+        help="Customer id / slug (written to profiles/<id>.yaml)",
+    )
+    s.add_argument("--name", default=None, help="Display name (default: customer id)")
+    s.add_argument(
+        "--engagement",
+        default=None,
+        help='Engagement title (default: "PQC / CNSA readiness assessment")',
+    )
+    s.add_argument("--ticket", default=None, help="Authorization ticket / SoW reference")
+    s.add_argument("--notes", default=None, help="Authorization notes")
+    s.add_argument(
+        "--confirmed",
+        action="store_true",
+        help="Set authorization.confirmed=true (only after written authorization)",
+    )
+    s.add_argument("--contact-executive", default=None, dest="contact_executive")
+    s.add_argument("--contact-technical", default=None, dest="contact_technical")
+    s.add_argument(
+        "--device",
+        action="append",
+        default=[],
+        help=(
+            "Device spec (repeatable). KEY=VALUE,... e.g. "
+            "name=fw01,host=192.0.2.1,role=firewall,tls=true,ssh=true — "
+            "or a bare host/IP"
+        ),
+    )
+    s.add_argument(
+        "--dir",
+        default=None,
+        help="Workspace directory (default: $PQDISCO_HOME or cwd); created if missing",
+    )
+    s.add_argument(
+        "--no-init",
+        action="store_true",
+        help="Do not scaffold profiles/out/targets when missing",
+    )
+    s.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing profiles/<id>.yaml",
+    )
+    s.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Never prompt; use flags/defaults only (for UI/scripts/CI)",
+    )
+    s.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="Same as --non-interactive",
+    )
+    s.set_defaults(func=cmd_create)
 
     s = sub.add_parser(
         "doctor",
