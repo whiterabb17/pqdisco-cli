@@ -69,8 +69,9 @@ def main() -> None:
   string printed by `--version`.
 - `plugins.clear_registered()` removes everything registered (useful in tests).
 
-PQDisco Enterprise uses this pattern: its `pqdisco-enterprise` command checks the license and then
-runs the CLI with its features registered.
+The forthcoming **PQDisco Enterprise UI** (in development) is expected to use this pattern: a
+local launcher registers UI-backed exporters / commands, then runs the same CLI engine so open
+source and UI-driven engagements stay on one discovery path.
 
 ## `cli_commands`
 
@@ -80,8 +81,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p.set_defaults(func=lambda args: 0)   # return the process exit code
 ```
 
-The commands `poam` and `ui` are reserved for PQDisco Enterprise. When no plugin registers them,
-the core adds a stub that prints a short notice and exits with code 2.
+The commands `poam` and `ui` are reserved for the Enterprise UI. When no plugin registers them,
+the core adds a stub that prints a short “in development” notice and exits with code 2.
 
 ## `ReportExporter(name, order, export)`
 

@@ -1,11 +1,8 @@
 # PQDisco protocol probe lab
 
-Docker fixtures for repeatable **TLS / SSH / SNMPv3 / IKE** probing without customer gear.
-Run probes from the **host** (default) or from an optional **client container** on the same compose network.
+Docker fixtures for repeatable **TLS / SSH / SNMPv3 / IKE** probing when you do not have customer gear. Probes run from the **host** by default, or from an optional **client container** on the same compose network.
 
-Hardware appliances, agents, Azure/HSM, and the Enterprise UI stay in the sibling
-[EncryptionTools](https://github.com/whiterabb17/EncryptionTools) live matrix
-(`docs/LIVE_TESTING.md`). Do not duplicate those rows here.
+This lab covers protocol fixtures only. Hardware appliances, agents, Azure/HSM, and broader live matrices are out of scope. Those workflows are planned for the **PQDisco Enterprise UI** (in development), which will drive this CLI rather than duplicate the matrix here.
 
 ## Matrix
 
@@ -43,8 +40,7 @@ chmod +x lab/scripts/lab.sh
 ./lab/scripts/lab.sh smoke
 ```
 
-`smoke` brings fixtures up, runs `collect` (SNMP fingerprint) + `probe` + `score`, then asserts
-tokens listed in `expected/smoke-tokens.txt`.
+`smoke` starts the fixtures, runs `collect` (SNMP fingerprint) + `probe` + `score`, then checks the tokens in `expected/smoke-tokens.txt`.
 
 Individual steps: `doctor`, `probe`, `down`.
 
@@ -53,12 +49,11 @@ Profiles:
 - Host: [`profiles/lab-protocol.yaml`](profiles/lab-protocol.yaml) (`127.0.0.1` + published ports)
 - Compose client: [`profiles/lab-protocol.compose.yaml`](profiles/lab-protocol.compose.yaml)
 
-SNMPv3 secrets default from [`.env.example`](.env.example); copy to `lab/.env` (gitignored) or export
-`LAB_SNMP_AUTH` / `LAB_SNMP_PRIV`.
+SNMPv3 secrets default from [`.env.example`](.env.example). Copy to `lab/.env` (gitignored) or export `LAB_SNMP_AUTH` / `LAB_SNMP_PRIV`.
 
 ## Client container mode
 
-When the host lacks Linux tooling (or you want network DNS names):
+Use this when the host lacks Linux tooling, or when you want compose DNS names:
 
 ```bash
 ./lab/scripts/lab.sh client-probe
@@ -66,8 +61,7 @@ When the host lacks Linux tooling (or you want network DNS names):
 ./lab/scripts/lab.ps1 client-probe
 ```
 
-This builds `pqdisco-client` (`lab/fixtures/client/Dockerfile`), starts fixtures with
-`--profile client`, and runs collect/probe inside the compose network.
+This builds `pqdisco-client` (`lab/fixtures/client/Dockerfile`), starts fixtures with `--profile client`, and runs collect/probe inside the compose network.
 
 ## Layout
 
@@ -80,10 +74,8 @@ lab/
   expected/          # smoke assertion tokens
 ```
 
-Set `PQDISCO_HOME` to `lab/` (the helpers do this) so `out/` lands under `lab/out/` (gitignored).
+Helpers set `PQDISCO_HOME` to `lab/`, so `out/` lands under `lab/out/` (gitignored).
 
 ## Out of scope
 
-FortiOS / SFOS / UniFi adapters, WinRM bastion, Windows/Linux agent packs, firmware / CI / HSM,
-Azure / Entra / MHSM, and the Enterprise Docker appliance — tracked in EncryptionTools
-`docs/LIVE_TESTING.md` and HC-* closeout tickets.
+FortiOS / SFOS / UniFi adapters, WinRM bastion, Windows/Linux agent packs, firmware / CI / HSM, and Azure / Entra / MHSM live matrices are not part of this protocol lab. They are planned for Enterprise UI workflows on top of the CLI.

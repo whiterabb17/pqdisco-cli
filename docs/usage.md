@@ -136,14 +136,12 @@ pip install -e ".[dev,remote,snmp]"
 ```
 
 See [lab/README.md](../lab/README.md). Host mode probes `127.0.0.1` mapped ports; optional
-`client-probe` runs pqdisco inside the compose network. Appliance, agent, Azure/HSM, and UI
-verification stay in the Enterprise `docs/LIVE_TESTING.md` matrix.
+`client-probe` runs pqdisco inside the compose network.
 
-## Enterprise-only surfaces
+## Roadmap surfaces
 
-Firmware LMS/XMSS/CMS scanning, CI/CD signing discovery, and HSM inventory are **not** in this
-package. They ship in PQDisco Enterprise as license features `firmware_signing`, `cicd_signing`,
-and `hsm`. Live verification for those and for appliance adapters is tracked in the Enterprise
-`docs/LIVE_TESTING.md` matrix. Acceptance tickets for remaining thin spots (agent signing,
-`live_verified` scoring, seal bypasses, Playwright) live in Enterprise
-`docs/TODO-hardening-closeout.md` (HC-* IDs).
+Some deeper surfaces (firmware signing discovery, CI/CD signing inventory, HSM posture, and a
+full browser orchestrator) are planned for the **PQDisco Enterprise UI** (in development). They
+are not part of this open-source package today. The CLI already covers TLS/SSH/PKI/VPN/Windows/
+cloud discovery, CNSA 2.0 scoring, CBOM, and evidence packs — see the [README Enterprise UI
+section](../README.md#enterprise-ui-in-development) for how the UI will build on that.

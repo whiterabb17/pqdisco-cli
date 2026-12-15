@@ -50,16 +50,17 @@ GROUPS = (
 
 DISABLE_ENV = "PQDISCO_DISABLE_PLUGINS"
 
-# Commands provided by PQDisco Enterprise; the core registers a stub when they are absent.
+# Reserved for the PQDisco Enterprise UI (in development); core stubs them when absent.
 ENTERPRISE_COMMANDS = {
-    "poam": "POA&M tracker: sync, list, export, set",
-    "ui": "Launch the local orchestrator web UI",
+    "poam": "POA&M tracker (Enterprise UI — in development)",
+    "ui": "Launch the local Enterprise orchestrator UI (in development)",
 }
 
 def enterprise_hint(feature: str) -> str:
     return (
-        f"{feature} is part of PQDisco Enterprise, which runs as its own `pqdisco-enterprise` "
-        "command (see 'Enterprise edition' in the pqdisco README)."
+        f"{feature} will be provided by the PQDisco Enterprise UI (currently in development). "
+        "See 'Enterprise UI (in development)' in the pqdisco README. "
+        "The open-source CLI remains fully usable without it."
     )
 
 

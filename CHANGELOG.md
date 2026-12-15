@@ -13,21 +13,19 @@ part of the versioned API.
 
 ### Added
 
-- HC-03: Windows `Collect-Agent.ps1` PS 5.1 CNG PKCS#8 ECDSA (openssl → PS7 → CNG), fail-closed
+- Windows `Collect-Agent.ps1` PS 5.1 CNG PKCS#8 ECDSA (openssl → PS7 → CNG), fail-closed
   when `signing_key.pem` present, HMAC `SHA256SUMS.sig` fallback; `SIGNING.md` +
   `scripts/agent_signing_smoke.ps1` / lab-smoke Windows job.
-- `pqdisco.storage` group with default `PlainStore` (Enterprise may register envelope encryption).
+- `pqdisco.storage` group with default `PlainStore` (an embedding UI may register envelope encryption).
 - Agent evidence signing with ECDSA P-384 / SHA-384 (Linux openssl, Windows ECDsaCng); `agent.require_signature`.
 - Deeper FortiOS / SFOS / UniFi appliance reads (`appliance_depth` / `local_session` on devices).
 - Docker **protocol probe lab** under `lab/` (TLS/SSH/SNMPv3/IKE fixtures; host or client runner via
-  `lab/scripts/lab.sh` / `lab.ps1`). Appliance/agent/cloud live matrix remains in Enterprise.
+  `lab/scripts/lab.sh` / `lab.ps1`).
 
 ### Notes
 
-- Firmware LMS/XMSS/CMS, CI/CD signing discovery, and HSM inventory are **Enterprise-only**
-  (license features `firmware_signing`, `cicd_signing`, `hsm`) — not part of this package.
-- Remaining hardening thin spots (agent packs, `live_verified` scoring, seal paths) are tracked as
-  HC-* tickets in Enterprise `docs/TODO-hardening-closeout.md`.
+- A **PQDisco Enterprise UI** is in development on top of this CLI; firmware / CI / HSM discovery
+  and browser orchestration are not part of this open-source package today.
 
 ## 2.0.0 — first public release
 
@@ -55,8 +53,8 @@ First open-source release under Apache-2.0.
   `collectors_dir()` / `agents_dir()` / `examples_dir()` for packaged data. It will be removed in
   3.0.
 - PDF output, the branded report theme, POA&M tracking, drift reports, vendor-assurance and PKI
-  packs, and the `poam` / `ui` commands are no longer part of the core package. They are provided
-  by plugins; without one, `pqdisco report` writes Markdown, HTML, CBOM and `readiness.json`, and
-  `--retry-pdf`, `poam` and `ui` print a notice.
+  packs, and the `poam` / `ui` commands are no longer part of the core package. They are reserved
+  for plugins / the forthcoming Enterprise UI; without one, `pqdisco report` writes Markdown, HTML,
+  CBOM and `readiness.json`, and `--retry-pdf`, `poam` and `ui` print a notice.
 - `pqdisco report --no-poam-persist` is now `--no-persist` (the old flag still works).
 - The `pdf`, `pdf_chromium` and `ui` extras were removed.

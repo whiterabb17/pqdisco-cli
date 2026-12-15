@@ -307,7 +307,7 @@ def _roadmap_phases(
     if vendors:
         mid.append("Request a written post-quantum roadmap from " + ", ".join(vendors) + ".")
     if not mid:
-        mid.append("Record an owner and a date on every open POA&M row in the technical report.")
+        mid.append("Record an owner and a date on every open remediation item in the technical report.")
 
     later = ["Re-run discovery on this profile and compare the rating with this report."]
     if any(f.get("posture") == "pq_hybrid" for f in findings):
@@ -496,7 +496,7 @@ def _mitigate_now(f: dict[str, Any]) -> str:
     surface = str(f.get("surface") or "")
     algs = " ".join(str(a) for a in (f.get("algorithms") or [])).lower()
     if f.get("unsupported_equipment"):
-        return "Isolate / monitor; open hardware/software refresh POA&M; avoid new long-lived tunnels on this platform"
+        return "Isolate / monitor; open a hardware/software refresh remediation item; avoid new long-lived tunnels on this platform"
     if "tlsv1.0" in algs or "tlsv1.1" in algs:
         return "Disable TLS 1.0/1.1 on VIP/listener immediately"
     if surface == "cert":

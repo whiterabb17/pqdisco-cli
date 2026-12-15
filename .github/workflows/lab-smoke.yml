@@ -45,7 +45,7 @@ jobs:
         if: always()
         run: ./lab/scripts/lab.sh down || true
 
-  # HC-03 — Windows agent signing matrix (openssl / CNG / HMAC / fail-closed docs).
+  # Windows agent signing matrix (openssl / CNG / HMAC / fail-closed).
   # Skips cleanly if invoked on non-Windows; this job pins windows-latest.
   agent-signing:
     name: agent signing smoke (Windows)

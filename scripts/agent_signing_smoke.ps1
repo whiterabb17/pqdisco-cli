@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Smoke matrix for Windows agent evidence signing (HC-03).
+  Smoke matrix for Windows agent evidence signing.
 
 .DESCRIPTION
   Runs offline signing checks against Collect-Agent.ps1 paths without a full host collect.

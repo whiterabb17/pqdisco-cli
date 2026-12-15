@@ -1024,7 +1024,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         "--no-poam-persist",
         dest="no_persist",
         action="store_true",
-        help="Plugins build stateful artifacts (e.g. the Enterprise POA&M tracker) in memory only",
+        help="Plugins build stateful artifacts (e.g. a future POA&M tracker) in memory only",
     )
     s.set_defaults(func=cmd_report)
 
@@ -1126,7 +1126,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         register(sub)
     for name, help_text in plugins.ENTERPRISE_COMMANDS.items():
         if name not in sub.choices:
-            s = sub.add_parser(name, help=f"{help_text} (requires PQDisco Enterprise)", add_help=False)
+            s = sub.add_parser(name, help=f"{help_text}", add_help=False)
             s.add_argument("rest", nargs=argparse.REMAINDER)
             s.set_defaults(func=_enterprise_only(name))
 

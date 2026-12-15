@@ -2,8 +2,8 @@
 
 Core collectors, scoring, reports and ingest route durable artifacts through
 :func:`get`. The default :class:`PlainStore` keeps today's on-disk plaintext
-behaviour. An embedding application (PQDisco Enterprise) may
-:func:`pqdisco.plugins.register` an encrypting store when licensed.
+behaviour. An embedding application (such as the forthcoming Enterprise UI) may
+:func:`pqdisco.plugins.register` an encrypting store.
 
 See ``docs/plugin-contract.md``.
 """
@@ -114,7 +114,7 @@ _PLAIN = PlainStore()
 
 
 def set_store(store: Storage | None) -> None:
-    """Install or clear the process-wide store (tests / Enterprise registration)."""
+    """Install or clear the process-wide store (tests / embedding UI registration)."""
     global _STORE
     _STORE = store
 
