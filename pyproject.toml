@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 keywords = ["post-quantum", "pqc", "cnsa", "cbom", "cryptography", "inventory", "tls", "ssh"]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 3 - Alpha",
   "Environment :: Console",
   "Intended Audience :: Information Technology",
   "Intended Audience :: System Administrators",
@@ -27,6 +27,13 @@ dependencies = [
   "PyYAML>=6.0",
   "cryptography>=42",
 ]
+
+[project.urls]
+Homepage = "https://pypi.org/project/pqdisco/"
+Documentation = "https://github.com/whiterabb17/pqdisco-cli#readme"
+Repository = "https://github.com/whiterabb17/pqdisco-cli"
+Changelog = "https://github.com/whiterabb17/pqdisco-cli/blob/main/CHANGELOG.md"
+Issues = "https://github.com/whiterabb17/pqdisco-cli/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]

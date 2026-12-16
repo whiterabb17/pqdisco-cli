@@ -20,8 +20,10 @@ Releases are cut from `main` by pushing a `vX.Y.Z` tag. `.github/workflows/relea
 
 ## Cutting a release
 
-1. Pick the version under [Semantic Versioning](https://semver.org/). Changes to the plugin
-   contract (`docs/plugin-contract.md`) or removal of deprecated APIs need a major version.
+1. Pick the version under [Semantic Versioning](https://semver.org/). Stay on **0.x** until the
+   PQDisco Enterprise UI is complete; that milestone ships as **1.0.0** (stable plugin contract).
+   On 0.x, bump minor for compatible additions and patch for fixes. After 1.0, removals of
+   deprecated APIs need a major version.
 2. On a branch, set `__version__` in `src/pqdisco/__init__.py`, and in `CHANGELOG.md` rename
    *Unreleased* to `## X.Y.Z — <summary>` and add a fresh empty *Unreleased* section above it.
    `tests/test_version.py` fails if the changelog has no entry for the current version.

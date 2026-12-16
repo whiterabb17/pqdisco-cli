@@ -10,6 +10,12 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/pqdisco/"><img alt="PyPI" src="https://img.shields.io/pypi/v/pqdisco.svg" /></a>
+  <a href="https://pypi.org/project/pqdisco/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/pqdisco.svg" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/pypi/l/pqdisco.svg" /></a>
+</p>
+
+<p align="center">
   <a href="#what-you-get">What you get</a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -54,10 +60,10 @@ pqdisco engage --profile profiles/acme.yaml --dry-run
 
 ## Install
 
-Python **3.14** or newer.
+Python **3.14** or newer. Package: [pqdisco on PyPI](https://pypi.org/project/pqdisco/).
 
 ```bash
-pip install pqdisco                 # core CLI
+pip install pqdisco                 # core CLI (https://pypi.org/project/pqdisco/)
 pip install "pqdisco[remote]"       # + WinRM / SSH remote host inventory
 pip install "pqdisco[azure]"        # + Azure posture collector
 pip install "pqdisco[snmp]"         # + SNMPv3 sysDescr checks

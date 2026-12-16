@@ -9,7 +9,7 @@ versioned with pqdisco under [SemVer](https://semver.org/):
   keyword arguments;
 - removing or renaming anything here, or changing a required signature, needs a **major** release.
 
-Pin plugins to a major version, for example `pqdisco>=2.0,<3`.
+Pin plugins to a compatible range, for example `pqdisco>=0.1,<1` while the project is on 0.x.
 
 ## Groups
 
@@ -56,7 +56,7 @@ from pqdisco import cli, plugins
 def main() -> None:
     plugins.register(plugins.GROUP_CLI, "acme", acme_commands.register)
     plugins.register(plugins.GROUP_SECTIONS, "acme", acme_plugin.report_sections)
-    cli.main(prog="acme-pqdisco", version="1.4.0 (pqdisco 2.x)")
+    cli.main(prog="acme-pqdisco", version="1.4.0 (pqdisco 0.x)")
 ```
 
 - `plugins.register(group, name, obj)` accepts the same objects as an entry point in that group

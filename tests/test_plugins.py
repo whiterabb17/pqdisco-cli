@@ -153,9 +153,9 @@ def test_register_rejects_unknown_group(registered):
 
 def test_main_accepts_launcher_prog_and_version(capsys):
     with pytest.raises(SystemExit) as exc:
-        _main(["--version"], prog="acme-pqdisco", version="9.9 (pqdisco 2.0.0)")
+        _main(["--version"], prog="acme-pqdisco", version="9.9 (pqdisco 0.1.0)")
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "acme-pqdisco 9.9 (pqdisco 2.0.0)"
+    assert capsys.readouterr().out.strip() == "acme-pqdisco 9.9 (pqdisco 0.1.0)"
 
 
 def test_top_level_help_is_cp1252_safe():
