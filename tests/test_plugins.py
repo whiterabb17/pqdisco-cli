@@ -170,8 +170,8 @@ def test_enterprise_commands_are_stubbed(capsys):
     args = parser.parse_args(["poam", "list", "--profile", "x.yaml"])
     assert args.func(args) == 2
     err = capsys.readouterr().err
-    assert "PQDisco Enterprise UI" in err
-    assert "in development" in err.lower()
+    assert "PQDisco Enterprise" in err
+    assert "paid" in err.lower()
     assert main(["ui"]) == 2
 
 
@@ -187,8 +187,8 @@ def test_plugin_cli_command_registered(fake_entry_points):
 def test_retry_pdf_without_renderer(tmp_path, capsys):
     assert main(["report", "--in", str(tmp_path), "--out", str(tmp_path), "--retry-pdf"]) == 1
     err = capsys.readouterr().err
-    assert "PDF export" in err and "Enterprise UI" in err
-    assert "in development" in err.lower()
+    assert "PDF export" in err and "PQDisco Enterprise" in err
+    assert "paid" in err.lower()
 
 
 def _profile() -> dict:

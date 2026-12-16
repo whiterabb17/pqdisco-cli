@@ -2,7 +2,7 @@
 
 Core collectors, scoring, reports and ingest route durable artifacts through
 :func:`get`. The default :class:`PlainStore` keeps today's on-disk plaintext
-behaviour. An embedding application (such as the forthcoming Enterprise UI) may
+behaviour. An embedding application (such as the paid PQDisco Enterprise UI) may
 :func:`pqdisco.plugins.register` an encrypting store.
 
 See ``docs/plugin-contract.md``.

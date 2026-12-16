@@ -24,8 +24,9 @@ part of the versioned API.
 
 ### Notes
 
-- A **PQDisco Enterprise UI** is in development on top of this CLI; firmware / CI / HSM discovery
-  and browser orchestration are not part of this open-source package today.
+- **PQDisco Enterprise** is the complete paid UI for this CLI (extended features and components
+  under a commercial license); firmware / CI / HSM discovery and browser orchestration are not
+  part of this open-source package.
 
 ## 2.0.0 — first public release
 
@@ -54,7 +55,7 @@ First open-source release under Apache-2.0.
   3.0.
 - PDF output, the branded report theme, POA&M tracking, drift reports, vendor-assurance and PKI
   packs, and the `poam` / `ui` commands are no longer part of the core package. They are reserved
-  for plugins / the forthcoming Enterprise UI; without one, `pqdisco report` writes Markdown, HTML,
+  for plugins / PQDisco Enterprise; without one, `pqdisco report` writes Markdown, HTML,
   CBOM and `readiness.json`, and `--retry-pdf`, `poam` and `ui` print a notice.
 - `pqdisco report --no-poam-persist` is now `--no-persist` (the old flag still works).
 - The `pdf`, `pdf_chromium` and `ui` extras were removed.

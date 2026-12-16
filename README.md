@@ -17,7 +17,7 @@
   <a href="#commands">Commands</a> ·
   <a href="#what-gets-scored">Scoring</a> ·
   <a href="#plugins">Plugins</a> ·
-  <a href="#enterprise-ui-in-development">Enterprise UI</a> ·
+  <a href="#enterprise-ui">Enterprise UI</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="#security">Security</a> ·
   <a href="#contributing">Contributing</a> ·
@@ -166,56 +166,48 @@ Set `PQDISCO_DISABLE_PLUGINS=1` to run without plugins.
 
 ---
 
-## Enterprise UI (in development)
+## Enterprise UI
 
-A **PQDisco Enterprise UI** is in development: a local browser console that drives this CLI for teams that want a shared workspace instead of (or in addition to) the terminal.
+**PQDisco Enterprise** is a complete local UI for this CLI. It drives the same discovery engine and adds extended features and components that are **paid license only**.
 
-It is optional. Discovery, scoring, CBOM, and evidence already ship in this Apache-2.0 package. The UI sits on top of the same engine so scripts, CI, and console-driven runs stay on one path.
+This Apache-2.0 repository stays free. You can inventory cryptography, score against CNSA 2.0 / NIST PQC, export CBOM and evidence, and automate engagements without Enterprise. The paid UI is for teams that want a full console and the commercial add-ons on top of that engine.
 
-### Purpose
+### What Enterprise adds
 
-`pqdisco` fits operators who run authorized engagements from a shell or pipeline. The UI targets teams that need the same CNSA 2.0 / NIST PQC inventory, but with:
+The Enterprise UI is the operator-facing product built around `pqdisco`:
 
-- a guided Setup → Assessment → Evidence → Reports flow
-- green / amber / red readiness across customers and runs in one place
-- a remediation backlog with owners and due dates
-- drift checks so posture is comparable between visits
-- executive and technician packs (and later branded PDFs) from the same scored evidence
+- Complete browser workspace for Setup → Assessment → Evidence → Reports
+- Multi-customer readiness views (green / amber / red) across runs
+- Remediation tracking (POA&M-style backlog with owners and due dates)
+- Drift and continuous monitoring between engagements
+- Branded executive / technician packs and PDF deliverables
+- Vendor assurance and PKI / roots-of-trust packs
+- Hardened local appliance packaging and multi-user seams
+- Extended discovery surfaces beyond the open-source CLI (for example firmware / CI signing and HSM inventory where licensed)
 
-Engagements still run only on infrastructure you are authorized to assess. The UI is a local orchestrator. It is not a SaaS that ships your crypto inventory to a third party.
+Engagements still run only on infrastructure you are authorized to assess. Enterprise runs locally on customer premises. It is not a SaaS that exports your cryptographic inventory.
 
 ### How it builds on the CLI
 
-The dependency is one-way. The UI loads and calls `pqdisco`. This repository never depends on the UI.
+The dependency is one-way. Enterprise loads and calls `pqdisco`. This repository never depends on Enterprise code or licensing.
 
 ```text
 ┌──────────────────────────────────────┐
-│  Enterprise UI  (in development)     │  browser console · shared workspace
+│  PQDisco Enterprise UI               │  complete console · paid license
+│  extended features & components      │
 └──────────────────┬───────────────────┘
                    │ drives
 ┌──────────────────▼───────────────────┐
 │  pqdisco  (this repository)          │  collect · probe · score · report · evidence
+│  Apache-2.0                          │
 └──────────────────────────────────────┘
 ```
 
 1. Profiles, `doctor`, `engage`, CBOM, `readiness.json`, and evidence zips remain the source of truth.
-2. The UI registers through `pqdisco.plugins`, so artifacts stay compatible with automation you already run.
-3. Reserved `poam` / `ui` stubs in `--help` point ahead to the console; they are not required for CLI use.
+2. Enterprise registers through `pqdisco.plugins`, so UI-driven runs stay compatible with CLI automation and CI.
+3. Reserved `poam` / `ui` stubs in `--help` belong to the licensed product; they are not required to use the open-source CLI.
 
-### What the UI is meant to add
-
-| Capability | Practical effect |
-|---|---|
-| Guided engagement | Fewer missed steps across collect → probe → score → report |
-| Multi-customer console | Switch engagements without juggling workspace folders |
-| Remediation tracking | Turn scored findings into owned backlog items |
-| Drift & monitoring | Compare runs and catch regressions between assessments |
-| Stakeholder packs | Executive and technician output from one scored run |
-| Vendor / PKI packs | Structured follow-ups for vendor questionnaires and trust anchors |
-| Local appliance path | Optional Docker packaging for shared team use |
-| Same evidence chain | UI-driven runs still produce CBOM and custody zips |
-
-Until the UI ships, use the CLI above. Start with [Install](#install) and [Quick start](#quick-start).
+Start with the free CLI: [Install](#install) and [Quick start](#quick-start).
 
 ---
 
