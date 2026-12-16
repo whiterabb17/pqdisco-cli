@@ -117,7 +117,8 @@ function Invoke-LabUp {
         Write-Host "Missing certs — running init first"
         Invoke-LabInit
     }
-    Invoke-Compose up -d --build
+    # Use --detach (not -d): PowerShell binds -d to -Debug on the function call.
+    Invoke-Compose up --detach --build
     Write-Host "Fixtures up. Host ports: TLS 8443/8444, SSH 2222/2223, SNMP 1161/udp, IKE 500/4500/udp"
 }
 
@@ -127,47 +128,50 @@ function Invoke-LabDown {
 }
 
 function Get-PqdiscoInvocation {
-    # Always return a real Object[] (comma prevents PowerShell unwrapping a single-element array).
-    if ($env:PQDISCO_BIN) { return , [string[]]@($env:PQDISCO_BIN) }
-    $candidates = @()
-    $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
-    if ($pyLauncher) { $candidates += $pyLauncher.Source }
+    # Return Object[] via Write-Output -NoEnumerate so callers never see a joined string.
+    if ($env:PQDISCO_BIN) {
+        Write-Output -NoEnumerate -InputObject ([string[]]@($env:PQDISCO_BIN))
+        return
+    }
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        $exe = & py -3.14 -c "import sys; print(sys.executable)" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $exe) { [void]$candidates.Add($exe.Trim()) }
+    }
     foreach ($name in @("python3.14", "python3", "python")) {
         $pythonCmd = Get-Command $name -ErrorAction SilentlyContinue
-        if ($pythonCmd) { $candidates += $pythonCmd.Source }
+        if ($pythonCmd) { [void]$candidates.Add($pythonCmd.Source) }
     }
     foreach ($py in $candidates) {
-        if (-not $py) { continue }
-        if ($py -like "*\py.exe") {
-            & py -3.14 -c "import pqdisco" 2>$null
-            if ($LASTEXITCODE -eq 0) { return , [string[]]@("py", "-3.14", "-m", "pqdisco") }
-            continue
-        }
-        if (-not (Test-Path -LiteralPath $py)) { continue }
+        if (-not $py -or -not (Test-Path -LiteralPath $py)) { continue }
         & $py -c "import pqdisco" 2>$null
-        if ($LASTEXITCODE -eq 0) { return , [string[]]@($py, "-m", "pqdisco") }
+        if ($LASTEXITCODE -eq 0) {
+            Write-Output -NoEnumerate -InputObject ([string[]]@($py, "-m", "pqdisco"))
+            return
+        }
     }
     $cmd = Get-Command pqdisco -ErrorAction SilentlyContinue
-    if ($cmd) { return , [string[]]@($cmd.Source) }
+    if ($cmd) {
+        Write-Output -NoEnumerate -InputObject ([string[]]@($cmd.Source))
+        return
+    }
     throw "pqdisco not available; set PQDISCO_BIN or pip install -e '.[dev,remote,snmp]' from $RepoRoot"
 }
 
 function Invoke-HostPqdisco {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$PqArgs)
-    $inv = @(Get-PqdiscoInvocation)
+    $inv = Get-PqdiscoInvocation
+    if ($inv -isnot [Array]) { $inv = @($inv) }
     $prevHome = $env:PQDISCO_HOME
     $env:PQDISCO_HOME = $LabDir
     if (-not $env:LAB_SNMP_AUTH) { $env:LAB_SNMP_AUTH = "lab-snmp-auth-change-me" }
     if (-not $env:LAB_SNMP_PRIV) { $env:LAB_SNMP_PRIV = "lab-snmp-priv-change-me" }
     Push-Location $LabDir
     try {
-        if ($inv.Count -eq 1) {
-            & $inv[0] @PqArgs
-        }
-        else {
-            $prefix = @($inv[1..($inv.Count - 1)])
-            & $inv[0] @($prefix + $PqArgs)
-        }
+        $exe = [string]$inv[0]
+        $prefix = @()
+        if ($inv.Count -gt 1) { $prefix = @($inv[1..($inv.Count - 1)]) }
+        & $exe @($prefix + @($PqArgs))
         if ($LASTEXITCODE -ne 0) { throw "pqdisco failed ($LASTEXITCODE): $($PqArgs -join ' ')" }
     }
     finally {
@@ -229,7 +233,7 @@ function Invoke-LabSmoke {
 function Invoke-ClientProbe {
     Ensure-Env
     if (-not (Test-Path (Join-Path $CertDir "legacy.crt"))) { Invoke-LabInit }
-    Invoke-Compose --profile client up -d --build
+    Invoke-Compose --profile client up --detach --build
     Write-Host "Waiting for listeners..."
     Start-Sleep -Seconds 5
     if (-not $env:LAB_SNMP_AUTH) { $env:LAB_SNMP_AUTH = "lab-snmp-auth-change-me" }
