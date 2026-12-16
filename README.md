@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/pqdisco/"><img alt="PyPI" src="https://img.shields.io/pypi/v/pqdisco.svg" /></a>
-  <a href="https://pypi.org/project/pqdisco/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/pqdisco.svg" /></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/pypi/l/pqdisco.svg" /></a>
+  <a href="https://pypi.org/project/pqdisco/"><img alt="PyPI" src="https://img.shields.io/pypi/v/pqdisco?logo=pypi&amp;logoColor=white" /></a>
+  <a href="https://pypi.org/project/pqdisco/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/pqdisco?logo=python&amp;logoColor=white" /></a>
+  <a href="https://pypi.org/project/pqdisco/"><img alt="License" src="https://img.shields.io/pypi/l/pqdisco?logo=apache&amp;logoColor=white" /></a>
 </p>
 
 <p align="center">
