@@ -69,7 +69,7 @@ out/
 
 | Step | Command |
 |------|---------|
-| Host collectors (local, agent, WinRM, SSH) | `pqdisco collect --profile profiles/acme.yaml` |
+| Host collectors (local, WinRM, SSH) | `pqdisco collect --profile profiles/acme.yaml` |
 | Active TLS / SSH probes | `pqdisco probe --profile profiles/acme.yaml [--depth deep]` |
 | One-off probe | `pqdisco probe --host www.acme.example --port 443` |
 | Azure posture | `pqdisco azure --profile profiles/acme.yaml` |
@@ -86,18 +86,10 @@ which is useful for checking the pipeline.
 
 ## 5. Air-gapped hosts (offline agent)
 
-For hosts you cannot reach, mark them `collection: agent` in `devices[]`, then:
-
-```bash
-pqdisco agent bundle --platform all -o bundles/acme       # acme_windows.zip and acme_linux.zip
-# the customer runs the agent and returns evidence.zip
-pqdisco agent ingest evidence.zip --profile profiles/acme.yaml
-pqdisco engage --profile profiles/acme.yaml --run-id <RUN_ID>
-```
-
-Ingest checks every file against `SHA256SUMS` and, when `agent.require_hmac` is on (the default
-once any device uses the agent), the HMAC signature keyed by `AGENT_HMAC_KEY`. The bundle includes
-step-by-step instructions for the customer.
+Offline host agents (`collection: agent`, bundle/ingest, ECDSA signing) are part of
+**PQDisco Enterprise**, not this open-source CLI. Use the Enterprise UI or
+`pqdisco-enterprise agent bundle|ingest`. The Apache-2.0 CLI still supports local collectors,
+remote WinRM/SSH (with the `remote` extra), and network probes for reachable hosts.
 
 ## 6. Reports
 
@@ -121,7 +113,6 @@ from plugins; see [plugin-contract.md](plugin-contract.md).
 | `PQDISCO_SUBPROCESS_TIMEOUT` | Seconds before each host collector or acdi scan is stopped; default 600, `0` for no limit. Probes, Azure and vendor checks are not capped as a whole; they use per-target timeouts. |
 | `PQDISCO_PYTHON_ROOTS` | Extra folders `doctor` searches for a Python 3.14 interpreter (separated like `PATH`) |
 | `ACDI_PATH` | Path to the acdi binary |
-| `AGENT_HMAC_KEY` | Shared key for signing and verifying agent evidence packs |
 | `WINRM_USER`, `WINRM_PASSWORD` | Default WinRM credentials (per-device `username` + `credential_env` take precedence) |
 | `SSH_USER`, `SSH_PASSWORD`, `SSH_KEY_PATH` | Default SSH credentials for remote collection and jump hosts |
 

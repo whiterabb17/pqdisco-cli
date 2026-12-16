@@ -25,7 +25,8 @@ authorization:
     snmp_v3_read: false                 # SNMPv3 sysDescr on devices with an snmp_v3 block
 
 # DEPRECATED: use devices[].collection (and related fields) instead of hosts[].
-# hosts[] is still read for collection: agent when migrating older profiles.
+# hosts[] is legacy; prefer devices[].collection (local|remote_winrm|remote_ssh|skip).
+# Offline collection: agent is PQDisco Enterprise only.
 # hosts: []
 
 # Master inventory of client assets. Probes and vendor checks are derived from this list.
@@ -120,13 +121,13 @@ devices:
     hostname: dc01.acme.example
     role: windows_server
     platform: windows
-    collection: agent
+    collection: local
     vendor: microsoft
     product: windows_server
     version: "2022"
     criticality: high
     data_longevity: long
-    notes: "Run Collect-Agent.ps1 on DC; ingest before engage/collect with same run_id"
+    notes: "Domain controller — run collect on an authorized host or use Enterprise offline agents"
     probes:
       tls: true
       tls_port: 443
@@ -174,7 +175,7 @@ devices:
     hostname: app01.acme.example
     role: linux_server
     platform: linux
-    collection: agent
+    collection: local
     vendor: ""
     product: ""
     version: ""
@@ -205,11 +206,6 @@ azure:
   check_managed_hsm: true
   check_vpn_gateway: true      # VPN gateways + site-to-site IPsec policies (sharedKey never read)
   check_entra_signing: false   # tenant signing keys / federation certs (Graph)
-
-# Offline agent integrity (when devices[].collection: agent)
-# require_hmac defaults to true when any device uses collection: agent
-agent:
-  require_hmac: true
 
 # Probe defaults (override per run with pqdisco probe --depth)
 probe_depth: deep

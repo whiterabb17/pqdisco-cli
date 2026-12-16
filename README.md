@@ -112,7 +112,7 @@ Full walkthrough: [`docs/usage.md`](docs/usage.md). Surface map: [`docs/discover
 
 ## Workspace
 
-Rules, collectors, agent scripts, and example profiles ship inside the package. Engagement data lives in a **workspace**, resolved in this order:
+Rules, collectors, and example profiles ship inside the package. Engagement data lives in a **workspace**, resolved in this order:
 
 1. `$PQDISCO_HOME`, if set
 2. Current directory, if it contains `profiles/` or `out/`
@@ -136,8 +136,6 @@ The workspace holds `profiles/`, `out/`, and optional `third_party/bin/` for ext
 | `pqdisco report` | CBOM, Markdown/HTML inventory; with `--profile`, executive + technician reports |
 | `pqdisco all` | collect → probe → (azure) → score → report |
 | `pqdisco engage` | Doctor preflight → `all` → evidence & deliverable zips under `out/runs/<run_id>/` |
-| `pqdisco agent bundle` / `ingest` | Offline agent zips for air-gapped hosts; checksum/HMAC-verified ingest |
-
 Run `pqdisco <command> --help` for every flag.
 
 ---
@@ -183,6 +181,7 @@ This Apache-2.0 repository stays free. You can inventory cryptography, score aga
 The Enterprise UI is the operator-facing product built around `pqdisco`:
 
 - Complete browser workspace for Setup → Assessment → Evidence → Reports
+- Offline host agents (bundle / ingest with assessor-held ECDSA signing keys)
 - Multi-customer readiness views (green / amber / red) across runs
 - Remediation tracking (POA&M-style backlog with owners and due dates)
 - Drift and continuous monitoring between engagements
@@ -236,7 +235,7 @@ Start with the free CLI: [Install](#install) and [Quick start](#quick-start).
 ## Security
 
 - Report vulnerabilities via [SECURITY.md](SECURITY.md)
-- Operator threat model and built-in controls (authorization gate, customer scoping, secret redaction, agent pack verification): [`docs/security-model.md`](docs/security-model.md)
+- Operator threat model and built-in controls (authorization gate, customer scoping, secret redaction): [`docs/security-model.md`](docs/security-model.md)
 
 ---
 

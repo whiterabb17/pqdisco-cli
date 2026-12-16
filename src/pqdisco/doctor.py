@@ -27,7 +27,6 @@ from typing import Any, Callable
 from pqdisco import plugins
 from pqdisco.proc import disable_cwd_exe_search
 from pqdisco.paths import (
-    agents_dir,
     collectors_dir,
     examples_dir,
     resources_root,
@@ -948,7 +947,7 @@ def check_core_packages(report: DoctorReport) -> None:
 
 def check_layout(report: DoctorReport) -> None:
     res = resources_root()
-    for d in (res, collectors_dir(), rules_dir(), agents_dir(), examples_dir()):
+    for d in (res, collectors_dir(), rules_dir(), examples_dir()):
         label = "resources" if d == res else d.name
         if d.is_dir():
             report.add(f"dir:{label}", OK, str(d))
@@ -1500,7 +1499,20 @@ def check_profile(report: DoctorReport, profile_path: Path | None, profile: dict
                 "windows/linux server devices missing collection: "
                 + ", ".join(missing_collection[:12])
                 + (" …" if len(missing_collection) > 12 else "")
-                + " (set local|agent|remote_winrm|remote_ssh|skip)",
+                + " (set local|remote_winrm|remote_ssh|skip; agent requires PQDisco Enterprise)",
+            )
+        agent_hosts = [
+            str(d.get("name") or d.get("hostname") or d.get("ip") or d.get("host_id") or "?")
+            for d in devices
+            if isinstance(d, dict) and str(d.get("collection") or "").strip().lower() == "agent"
+        ]
+        if agent_hosts:
+            report.add(
+                "profile:collection_agent",
+                WARN,
+                "collection: agent is PQDisco Enterprise only — open-core collect/engage skip these hosts: "
+                + ", ".join(agent_hosts[:12])
+                + (" …" if len(agent_hosts) > 12 else ""),
             )
         if "authorization" in profile and not confirmed:
             report.add("profile", WARN, detail + " — set authorization.confirmed: true before scans")

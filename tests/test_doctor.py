@@ -64,9 +64,11 @@ def test_profile_check_example():
 
     profile = _load_profile_dict(path)
     check_profile(report, path, profile)
-    assert len(report.checks) == 1
-    assert report.checks[0].status in {OK, WARN}
-    assert "devices=" in report.checks[0].detail
+    assert report.checks
+    assert all(c.status in {OK, WARN} for c in report.checks)
+    profile_rows = [c for c in report.checks if c.name == "profile"]
+    assert len(profile_rows) == 1
+    assert "devices=" in profile_rows[0].detail
 
 
 def test_plan_fixes_for_missing_packages_and_tools():

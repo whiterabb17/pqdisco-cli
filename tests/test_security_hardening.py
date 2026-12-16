@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 import yaml
@@ -44,32 +43,3 @@ def test_profile_yaml_safe_load_rejects_python_objects():
     dangerous = "!!python/object/apply:os.system ['echo pwned']\n"
     with pytest.raises(yaml.YAMLError):
         yaml.safe_load(dangerous)
-
-
-def test_agent_pack_path_confinement(tmp_path: Path):
-    from pqdisco.agent_ops import build_agent_evidence_zip, ingest_agent_pack
-
-    raw = tmp_path / "stage"
-    raw.mkdir()
-    f = raw / "unix_host_acme.jsonl"
-    f.write_text(
-        json.dumps(make_finding(host="x", surface="ssh", algorithms=["ssh-ed25519"], collector="t"))
-        + "\n",
-        encoding="utf-8",
-    )
-    pack = tmp_path / "pack.zip"
-    build_agent_evidence_zip(
-        pack,
-        customer_id="acme",
-        run_id="run-sec",
-        raw_files=[f],
-        host_id="host1",
-    )
-    out_base = tmp_path / "out"
-    out_base.mkdir()
-    result = ingest_agent_pack(pack, out_base, require_checksum=True)
-    assert result
-    # Extracted files must stay under out_base
-    for p in (out_base / "raw").rglob("*"):
-        if p.is_file():
-            assert out_base.resolve() in p.resolve().parents or p.resolve().parent == out_base.resolve()
