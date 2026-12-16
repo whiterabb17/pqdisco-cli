@@ -3,7 +3,7 @@
 Two roots, never mixed:
 
 * ``resources_root()`` — read-only data shipped inside the ``pqdisco`` package
-  (``rules/``, ``collectors/``, ``agents/``, ``examples/``).
+  (``rules/``, ``collectors/``, ``examples/``).
 * ``workspace_root()`` — the operator's writable engagement directory
   (``profiles/``, ``out/``, ``third_party/``).
 """
@@ -61,10 +61,6 @@ def rules_dir(root: Path | None = None) -> Path:
 
 def collectors_dir(root: Path | None = None) -> Path:
     return (root or resources_root()) / "collectors"
-
-
-def agents_dir(root: Path | None = None) -> Path:
-    return (root or resources_root()) / "agents"
 
 
 def examples_dir() -> Path:

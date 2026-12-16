@@ -35,7 +35,6 @@ plugins never change their results.
 | `src/pqdisco/` | CLI, scoring, merge, reports, doctor, plugin registry |
 | `src/pqdisco/_data/rules/` | CNSA, unsupported-equipment, vendor-roadmap and platform rules |
 | `src/pqdisco/_data/collectors/` | Windows (PowerShell), Unix, network, Azure and vendor collectors |
-| `src/pqdisco/_data/agents/` | Offline agent scripts bundled by `pqdisco agent bundle` |
 | `src/pqdisco/_data/examples/` | Example customer profile and targets files |
 | `tests/` | pytest suite (no network access; vendor APIs use recorded fixtures) |
 

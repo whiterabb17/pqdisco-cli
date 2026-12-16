@@ -191,7 +191,8 @@ _MERGE_PRESERVE_KEYS = (
 )
 
 
-_SCOPED_PREFIXES = (
+# Public: Enterprise agent ingest remaps raw member basenames using the same prefixes.
+SCOPED_RAW_PREFIXES = (
     "windows_host_",
     "windows_enterprise_",
     "unix_host_",
@@ -212,7 +213,7 @@ def customer_id_from_filename(filename: str) -> str | None:
     name = Path(filename).name.lower()
     if Path(name).suffix.lower() not in {".json", ".jsonl"}:
         return None
-    for pref in _SCOPED_PREFIXES:
+    for pref in SCOPED_RAW_PREFIXES:
         if name.startswith(pref):
             stem = Path(name[len(pref) :]).stem
             if "__" in stem:

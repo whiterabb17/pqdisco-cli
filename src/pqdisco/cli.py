@@ -203,30 +203,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return doctor_exit_code(report)
 
 
-def _agent_hosts_gate(profile: dict, out_base: Path, args: argparse.Namespace) -> int | None:
-    """Return exit code 2 when agent hosts lack ingested packs for this run."""
-    if getattr(args, "self_test", False):
-        return None
-    from pqdisco.agent_ops import format_missing_agent_hosts_message
-    from pqdisco.run_manifest import resolve_engagement_run_id
-
-    cust = (profile.get("customer") or {}).get("id") or profile.get("profile_name") or ""
-    try:
-        run_id = resolve_engagement_run_id(out_base, str(cust), getattr(args, "run_id", None))
-    except ValueError as exc:
-        print(f"Invalid --run-id: {exc}")
-        return 2
-    setattr(args, "run_id", run_id)
-    msg = format_missing_agent_hosts_message(profile, out_base, run_id)
-    if not msg:
-        return None
-    if getattr(args, "allow_missing_agents", False):
-        print(msg.replace("FAIL:", "Warning:", 1))
-        return None
-    print(msg)
-    return 2
-
-
 def cmd_collect(args: argparse.Namespace) -> int:
     profile = load_profile(Path(args.profile))
     from pqdisco.remote_collect import _devices_for_remote
@@ -240,9 +216,6 @@ def cmd_collect(args: argparse.Namespace) -> int:
     out_dir = Path(profile.get("output_dir") or args.out or "out")
     if not out_dir.is_absolute():
         out_dir = workspace_root() / out_dir
-    agent_rc = _agent_hosts_gate(profile, out_dir, args)
-    if agent_rc is not None:
-        return agent_rc
     cust = _customer_filename_id(profile)
     if getattr(args, "self_test", False):
         paths = write_self_test_findings(out_dir / "raw", customer_id=cust)
@@ -529,104 +502,6 @@ def cmd_report(args: argparse.Namespace) -> int:
     for p in written:
         print(f"Wrote {p}")
     print(f"run_id={run_id}")
-    return 0
-
-
-def cmd_agent_bundle(args: argparse.Namespace) -> int:
-    from pqdisco.agent_ops import bundle_agent, bundle_agent_all
-
-    out = Path(args.output)
-    if not out.is_absolute():
-        out = workspace_root() / out
-    customer_id = None
-    profile_path = getattr(args, "profile", None)
-    if profile_path:
-        profile = load_profile(Path(profile_path))
-        customer_id = (profile.get("customer") or {}).get("id") or profile.get("profile_name")
-    plat = args.platform.lower()
-    if plat == "all":
-        paths = bundle_agent_all(out, customer_id=customer_id)
-        for p in paths:
-            print(f"Wrote {p}")
-        return 0
-    path = bundle_agent(out, plat, customer_id=customer_id)
-    print(f"Wrote {path}")
-    return 0
-
-
-def cmd_agent_ingest(args: argparse.Namespace) -> int:
-    import json
-    import zipfile
-
-    from pqdisco.agent_ops import (
-        AgentIngestError,
-        ingest_agent_pack,
-        profile_agent_require_signature,
-        resolve_agent_require_hmac,
-    )
-
-    out_base = Path(args.out)
-    if not out_base.is_absolute():
-        out_base = workspace_root() / out_base
-    out_base.mkdir(parents=True, exist_ok=True)
-    pack_path = Path(args.pack)
-    allow_unsigned = bool(getattr(args, "allow_unsigned_agents", False))
-
-    # Prefer pack manifest customer_id (same as API) so HMAC policy cannot be skipped
-    # by omitting --profile while ingesting an agent engagement pack.
-    profile: dict | None = None
-    manifest_cid = ""
-    try:
-        with zipfile.ZipFile(pack_path) as zf:
-            manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
-        manifest_cid = str((manifest or {}).get("customer_id") or "").strip()
-    except Exception as exc:  # noqa: BLE001
-        if not allow_unsigned:
-            print(f"Agent ingest failed: cannot read pack manifest: {exc}", file=sys.stderr)
-            return 2
-
-    if getattr(args, "profile", None):
-        profile = load_profile(Path(args.profile))
-        profile_cid = str(
-            (profile.get("customer") or {}).get("id") or profile.get("profile_name") or ""
-        ).strip()
-        if manifest_cid and profile_cid and manifest_cid != profile_cid:
-            print(
-                f"Agent ingest failed: --profile customer_id={profile_cid} does not match "
-                f"pack manifest customer_id={manifest_cid}",
-                file=sys.stderr,
-            )
-            return 2
-    elif manifest_cid:
-        cand = workspace_root() / "profiles" / f"{manifest_cid}.yaml"
-        if cand.is_file():
-            profile = load_profile(cand)
-        elif not allow_unsigned:
-            print(
-                f"Agent ingest failed: profile not found for pack customer_id={manifest_cid} "
-                f"(pass --profile or --allow-unsigned-agents)",
-                file=sys.stderr,
-            )
-            return 2
-
-    require_hmac = resolve_agent_require_hmac(profile)
-    require_signature = profile_agent_require_signature(profile)
-    try:
-        result = ingest_agent_pack(
-            pack_path,
-            out_base,
-            require_checksum=not args.no_checksum,
-            require_hmac=require_hmac,
-            require_signature=require_signature,
-            allow_unsigned_agents=allow_unsigned,
-        )
-    except AgentIngestError as exc:
-        print(f"Agent ingest failed: {exc}", file=sys.stderr)
-        return 2
-    print(f"Ingested host_id={result.host_id} run_id={result.run_id} customer_id={result.customer_id}")
-    for p in result.raw_paths:
-        print(f"  raw: {p}")
-    print(f"  manifest: {result.manifest_path}")
     return 0
 
 
@@ -959,17 +834,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         action="store_true",
         help="Emit golden-shaped synthetic host JSONL without running OS collectors",
     )
-    s.add_argument("--run-id", dest="run_id", default=None, help="Engagement run id (agent ingest gate)")
-    s.add_argument(
-        "--allow-missing-agents",
-        action="store_true",
-        help="Continue when hosts with collection:agent lack ingested evidence packs",
-    )
-    s.add_argument(
-        "--allow-unsigned-agents",
-        action="store_true",
-        help="Lab bypass for agent pack HMAC on pqdisco agent ingest",
-    )
+    s.add_argument("--run-id", dest="run_id", default=None, help="Engagement run id")
     s.set_defaults(func=cmd_collect)
 
     s = sub.add_parser("probe", help="Active TLS/SSH probes")
@@ -1035,16 +900,6 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
     s.add_argument("--profile", required=True, help="Customer profile with devices[] inventory")
     s.add_argument("--out", default=None)
     s.add_argument("--run-id", dest="run_id", default=None, help="Engagement run id (auto-generated if omitted)")
-    s.add_argument(
-        "--allow-missing-agents",
-        action="store_true",
-        help="Continue when hosts with collection:agent lack ingested evidence packs",
-    )
-    s.add_argument(
-        "--allow-unsigned-agents",
-        action="store_true",
-        help="Lab bypass for agent pack HMAC on pqdisco agent ingest",
-    )
     s.set_defaults(func=cmd_all)
 
     s = sub.add_parser(
@@ -1069,58 +924,8 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         action="store_true",
         help="Skip doctor preflight (not recommended for production)",
     )
-    s.add_argument(
-        "--allow-missing-agents",
-        action="store_true",
-        help="Continue when hosts with collection:agent lack ingested evidence packs",
-    )
-    s.add_argument(
-        "--allow-unsigned-agents",
-        action="store_true",
-        help="Lab bypass for agent pack HMAC on pqdisco agent ingest",
-    )
     s.set_defaults(func=cmd_engage)
 
-    agent = sub.add_parser("agent", help="Offline host agent bundles and evidence ingest")
-    agent_sub = agent.add_subparsers(dest="agent_cmd", required=True)
-
-    ab = agent_sub.add_parser("bundle", help="Zip offline agent + collectors for customer hosts")
-    ab.add_argument(
-        "--platform",
-        required=True,
-        choices=["windows", "linux", "all"],
-        help="Target OS bundle (all -> *_windows.zip and *_linux.zip)",
-    )
-    ab.add_argument("-o", "--output", required=True, help="Output .zip path or stem when --platform all")
-    ab.add_argument(
-        "--profile",
-        default=None,
-        help="Customer profile YAML (binds customer_id into agent-keys metadata)",
-    )
-    ab.set_defaults(func=cmd_agent_bundle)
-    ai = agent_sub.add_parser("ingest", help="Validate and import customer evidence.zip")
-    ai.add_argument("pack", help="Path to evidence.zip from offline agent")
-    ai.add_argument(
-        "--out",
-        default="out",
-        help="Orchestrator output base (raw/ and runs/<run_id>/ updated)",
-    )
-    ai.add_argument(
-        "--no-checksum",
-        action="store_true",
-        help="Skip SHA256SUMS verification (not recommended)",
-    )
-    ai.add_argument(
-        "--profile",
-        default=None,
-        help="Customer profile YAML (agent.require_hmac default when collection: agent)",
-    )
-    ai.add_argument(
-        "--allow-unsigned-agents",
-        action="store_true",
-        help="Lab bypass: skip mandatory HMAC when profile requires signed agent packs",
-    )
-    ai.set_defaults(func=cmd_agent_ingest)
 
     for register in plugins.cli_commands():
         register(sub)

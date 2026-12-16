@@ -13,7 +13,7 @@ project licence.
 | TLS / SSH probe | `_data/collectors/network/tls_ssh_probe.py` |
 | Azure posture collector | `_data/collectors/cloud/azure/` |
 | Vendor fingerprinting | `_data/collectors/vendor/` |
-| Offline host agent | `_data/agents/` |
+| Offline host agent | PQDisco Enterprise (`pqdisco_enterprise/_data/agents/`) |
 | Rule files | `_data/rules/` |
 | Example profiles | `_data/examples/` |
 

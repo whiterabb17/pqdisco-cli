@@ -10,7 +10,7 @@ from pqdisco import paths
 
 
 def test_packaged_resources_exist():
-    for d in (paths.rules_dir(), paths.collectors_dir(), paths.agents_dir(), paths.examples_dir()):
+    for d in (paths.rules_dir(), paths.collectors_dir(), paths.examples_dir()):
         assert d.is_dir(), d
     assert (paths.rules_dir() / "cnsa_algorithms.yaml").is_file()
     assert (paths.examples_dir() / "customer_profile.example.yaml").is_file()

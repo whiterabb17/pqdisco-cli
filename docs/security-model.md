@@ -35,10 +35,8 @@ written, keys such as `password`, `psk`, `token`, `api_key`, `private_key` and
 `connection_string` are replaced with `[REDACTED]`, as are Wi-Fi key material and bearer tokens
 inside text.
 
-**Agent pack verification.** `agent ingest` rejects packs whose members do not match
-`SHA256SUMS`, rejects path traversal in member names, and checks the `SHA256SUMS.sig` HMAC with
-`AGENT_HMAC_KEY` when `agent.require_hmac` is on. `--no-checksum` and `--allow-unsigned-agents`
-exist for lab use only.
+**Offline agents.** Host agent bundle/ingest and ECDSA pack signing live in PQDisco Enterprise.
+Open-core does not ship agent scripts or `pqdisco agent` commands.
 
 **Report output.** HTML reports escape every value from findings and profiles. CSV cells that
 start with `=`, `+`, `-`, `@`, a tab or a carriage return are prefixed with `'` so spreadsheets do not run them as formulas.
@@ -60,5 +58,5 @@ only plugins you trust, or set `PQDISCO_DISABLE_PLUGINS=1`.
 - Obtain written authorization and record it in `authorization.ticket` before setting `confirmed`.
 - Store `out/`, `evidence.zip` and `deliverable.zip` encrypted, and send them only over channels
   agreed with the customer.
-- Keep `AGENT_HMAC_KEY` and appliance credentials in a secret manager, not in shell history.
+- Keep appliance credentials in a secret manager, not in shell history.
 - Use read-only accounts for appliance APIs, SNMPv3 and remote collection.

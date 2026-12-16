@@ -284,9 +284,10 @@ def write_manifest(out_base: Path, run_id: str, manifest: dict[str, Any]) -> Pat
     dest = run_dir(out_base, run_id) / "manifest.json"
     write_text(dest, json.dumps(manifest, indent=2, sort_keys=True))
     # Also keep a pointer to the latest run for this customer
-    cid = str(manifest.get("customer_id") or "unknown")
+    cid = sanitize_path_id(str(manifest.get("customer_id") or "unknown"), field="customer_id")
+    safe_rid = sanitize_path_id(str(run_id), field="run_id")
     latest = runs_dir(out_base) / f"latest_{cid}.json"
-    write_text(latest, json.dumps({"run_id": run_id, "manifest": str(dest)}, indent=2))
+    write_text(latest, json.dumps({"run_id": safe_rid, "manifest": str(dest)}, indent=2))
     return dest
 
 
@@ -460,7 +461,8 @@ def archive_prior_reports(report_out: Path, run_id: str) -> list[Path]:
     """Copy current HTML/MD report artifacts into history before overwrite."""
     from pqdisco.fsutil import atomic_write_bytes, read_bytes
 
-    hist = report_out / "history" / run_id
+    safe_rid = sanitize_path_id(str(run_id), field="run_id")
+    hist = report_out / "history" / safe_rid
     if not report_out.exists():
         return []
     copied: list[Path] = []

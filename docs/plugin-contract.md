@@ -155,7 +155,7 @@ passes `--force`.
 ## Stable helpers
 
 Plugins may also rely on `pqdisco.paths` (`resources_root`, `workspace_root`, `user_data_dir`,
-`rules_dir`, `collectors_dir`, `agents_dir`, `examples_dir`, `third_party_dir`),
+`rules_dir`, `collectors_dir`, `examples_dir`, `third_party_dir`),
 `pqdisco.report_shell.TocItem`, and these names in `pqdisco.doctor`:
 
 | Name | Purpose |
