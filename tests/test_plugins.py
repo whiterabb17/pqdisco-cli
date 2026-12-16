@@ -158,7 +158,14 @@ def test_main_accepts_launcher_prog_and_version(capsys):
     assert capsys.readouterr().out.strip() == "acme-pqdisco 9.9 (pqdisco 2.0.0)"
 
 
+def test_top_level_help_is_cp1252_safe():
+    """Windows wheel-smoke runs --help on a cp1252 console; keep argparse text ASCII."""
+    help_text = build_parser().format_help()
+    help_text.encode("cp1252")
+
+
 def test_enterprise_commands_are_stubbed(capsys):
+
     parser = build_parser()
     args = parser.parse_args(["poam", "list", "--profile", "x.yaml"])
     assert args.func(args) == 2

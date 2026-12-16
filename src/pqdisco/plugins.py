@@ -52,7 +52,7 @@ DISABLE_ENV = "PQDISCO_DISABLE_PLUGINS"
 
 # Reserved for the PQDisco Enterprise UI (in development); core stubs them when absent.
 ENTERPRISE_COMMANDS = {
-    "poam": "POA&M tracker (Enterprise UI — in development)",
+    "poam": "POA&M tracker (Enterprise UI - in development)",
     "ui": "Launch the local Enterprise orchestrator UI (in development)",
 }
 

@@ -1049,7 +1049,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
 
     s = sub.add_parser(
         "engage",
-        help="Full offline engagement: doctor → collect → probe → score → reports → evidence/deliverable zips",
+        help="Full offline engagement: doctor -> collect -> probe -> score -> reports -> evidence/deliverable zips",
     )
     s.add_argument("--profile", required=True, help="Customer profile with devices[] inventory")
     s.add_argument("--out", default=None, help="Output base (default: profile output_dir or out/)")
@@ -1089,7 +1089,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         "--platform",
         required=True,
         choices=["windows", "linux", "all"],
-        help="Target OS bundle (all → *_windows.zip and *_linux.zip)",
+        help="Target OS bundle (all -> *_windows.zip and *_linux.zip)",
     )
     ab.add_argument("-o", "--output", required=True, help="Output .zip path or stem when --platform all")
     ab.add_argument(
