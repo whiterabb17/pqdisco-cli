@@ -2,7 +2,7 @@
 
 Docker fixtures for repeatable **TLS / SSH / SNMPv3 / IKE** probing when you do not have customer gear. Probes run from the **host** by default, or from an optional **client container** on the same compose network.
 
-This lab covers protocol fixtures only. Hardware appliances, agents, Azure/HSM, and broader live matrices are out of scope. Those workflows are planned for the **PQDisco Enterprise UI** (in development), which will drive this CLI rather than duplicate the matrix here.
+This lab covers protocol fixtures only. Hardware appliances, agents, Azure/HSM, and broader live matrices are out of scope. Those workflows belong in **PQDisco Enterprise** (the complete paid UI for this CLI), which drives `pqdisco` rather than duplicating the matrix here.
 
 ## Matrix
 
@@ -78,4 +78,4 @@ Helpers set `PQDISCO_HOME` to `lab/`, so `out/` lands under `lab/out/` (gitignor
 
 ## Out of scope
 
-FortiOS / SFOS / UniFi adapters, WinRM bastion, Windows/Linux agent packs, firmware / CI / HSM, and Azure / Entra / MHSM live matrices are not part of this protocol lab. They are planned for Enterprise UI workflows on top of the CLI.
+FortiOS / SFOS / UniFi adapters, WinRM bastion, Windows/Linux agent packs, firmware / CI / HSM, and Azure / Entra / MHSM live matrices are not part of this protocol lab. They are covered by Enterprise UI workflows on top of the CLI.

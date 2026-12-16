@@ -153,9 +153,9 @@ def test_register_rejects_unknown_group(registered):
 
 def test_main_accepts_launcher_prog_and_version(capsys):
     with pytest.raises(SystemExit) as exc:
-        _main(["--version"], prog="acme-pqdisco", version="9.9 (pqdisco 2.0.0)")
+        _main(["--version"], prog="acme-pqdisco", version="9.9 (pqdisco 0.1.0)")
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "acme-pqdisco 9.9 (pqdisco 2.0.0)"
+    assert capsys.readouterr().out.strip() == "acme-pqdisco 9.9 (pqdisco 0.1.0)"
 
 
 def test_top_level_help_is_cp1252_safe():
@@ -170,8 +170,8 @@ def test_enterprise_commands_are_stubbed(capsys):
     args = parser.parse_args(["poam", "list", "--profile", "x.yaml"])
     assert args.func(args) == 2
     err = capsys.readouterr().err
-    assert "PQDisco Enterprise UI" in err
-    assert "in development" in err.lower()
+    assert "PQDisco Enterprise" in err
+    assert "paid" in err.lower()
     assert main(["ui"]) == 2
 
 
@@ -187,8 +187,8 @@ def test_plugin_cli_command_registered(fake_entry_points):
 def test_retry_pdf_without_renderer(tmp_path, capsys):
     assert main(["report", "--in", str(tmp_path), "--out", str(tmp_path), "--retry-pdf"]) == 1
     err = capsys.readouterr().err
-    assert "PDF export" in err and "Enterprise UI" in err
-    assert "in development" in err.lower()
+    assert "PDF export" in err and "PQDisco Enterprise" in err
+    assert "paid" in err.lower()
 
 
 def _profile() -> dict:
