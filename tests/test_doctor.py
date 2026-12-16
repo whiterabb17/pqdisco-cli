@@ -452,6 +452,23 @@ def test_collect_refuses_remote_devices_without_authorization(tmp_path):
         assert cli.cmd_collect(args) == 2
 
 
+def test_collect_refuses_agent_devices(tmp_path):
+    import argparse
+
+    import yaml
+
+    from pqdisco import cli
+
+    prof = tmp_path / "p.yaml"
+    prof.write_text(yaml.safe_dump({
+        "customer": {"id": "acme"},
+        "devices": [{"name": "srv", "hostname": "srv.acme.example", "collection": "agent"}],
+    }), encoding="utf-8")
+    args = argparse.Namespace(profile=str(prof), out=str(tmp_path / "out"), self_test=False, run_id=None)
+    with patch("pqdisco.cli.collect_host", side_effect=AssertionError("must not collect")):
+        assert cli.cmd_collect(args) == 2
+
+
 def test_tools_fall_back_to_per_user_third_party(tmp_path):
     from pqdisco import doctor
 

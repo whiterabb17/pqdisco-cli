@@ -223,6 +223,23 @@ def cmd_collect(args: argparse.Namespace) -> int:
         for p in paths:
             print(f"  {p}")
         return 0
+    agent_devices = [
+        d
+        for d in (profile.get("_devices") or profile.get("devices") or [])
+        if isinstance(d, dict) and str(d.get("collection") or "").strip().lower() == "agent"
+    ]
+    if agent_devices:
+        hosts = ", ".join(
+            str(d.get("name") or d.get("hostname") or d.get("ip") or d.get("host_id") or "?")
+            for d in agent_devices[:12]
+        )
+        if len(agent_devices) > 12:
+            hosts += " …"
+        print(
+            "Refusing to collect: collection: agent is PQDisco Enterprise only; "
+            f"unsupported hosts: {hosts}"
+        )
+        return 2
     paths = collect_host(profile, out_dir)
     # Always also run vendor fingerprint from profile (devices[] → vendors)
     vendor_script = collectors_dir() / "vendor" / "fingerprint_vendors.py"

@@ -1510,7 +1510,7 @@ def check_profile(report: DoctorReport, profile_path: Path | None, profile: dict
             report.add(
                 "profile:collection_agent",
                 WARN,
-                "collection: agent is PQDisco Enterprise only — open-core collect/engage skip these hosts: "
+                "collection: agent is PQDisco Enterprise only — open-core collect/engage refuse these profiles: "
                 + ", ".join(agent_hosts[:12])
                 + (" …" if len(agent_hosts) > 12 else ""),
             )
