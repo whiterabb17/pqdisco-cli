@@ -118,5 +118,7 @@ def export_cbom(findings: list[dict[str, Any]], out_path: Path) -> Path:
         },
         "components": [finding_to_component(f) for f in findings],
     }
-    out_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    from pqdisco.storage import write_text
+
+    write_text(out_path, json.dumps(doc, indent=2))
     return out_path

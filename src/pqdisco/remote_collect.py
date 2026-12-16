@@ -12,7 +12,7 @@ from typing import Any
 
 from pqdisco.paths import collectors_dir
 from pqdisco.run_collectors import _sanitize_collector_output
-from pqdisco.run_manifest import host_scoped_raw_name, sanitize_path_id
+from pqdisco.run_manifest import coerce_path_id, host_scoped_raw_name, sanitize_path_id
 from pqdisco.schema import dumps_jsonl, make_finding
 
 # Shared SSH local-forward used by TLS probes and WinRM-over-bastion.
@@ -41,11 +41,11 @@ def _device_host_id(device: dict[str, Any]) -> str:
         val = str(device.get(key) or "").strip()
         if val:
             if key == "hostname" and "." in val:
-                return sanitize_path_id(val.split(".")[0], field="host_id")
-            return sanitize_path_id(val, field="host_id")
+                val = val.split(".")[0]
+            return coerce_path_id(val, field="host_id", default="unknown")
     ip = str(device.get("ip") or "").strip()
     if ip:
-        return sanitize_path_id(ip, field="host_id")
+        return coerce_path_id(ip, field="host_id", default="unknown")
     return "unknown"
 
 
@@ -57,10 +57,7 @@ def _customer_id(profile: dict[str, Any]) -> str:
     raw = str((profile.get("customer") or {}).get("id") or profile.get("profile_name") or "").strip()
     if not raw:
         return "customer"
-    try:
-        return sanitize_path_id(raw, field="customer_id")
-    except ValueError:
-        return sanitize_path_id("customer", field="customer_id")
+    return coerce_path_id(raw, field="customer_id", default="customer")
 
 
 def _env_secret(env_name: str) -> str:
@@ -219,10 +216,15 @@ def _run_winrm_scripts(
             f"$p='{remote_out}'; "
             f"$b=[Convert]::FromBase64String('{body_b64}'); "
             f"$t=Join-Path $env:TEMP ('pqdisco_' + [guid]::NewGuid().ToString('n') + '.ps1'); "
+            f"try {{ "
             f"[IO.File]::WriteAllBytes($t,$b); "
             f"& powershell -NoProfile -ExecutionPolicy Bypass -File $t -OutputPath $p "
             f"-CustomerId '{safe_customer}'; "
-            f"if (Test-Path $p) {{ Get-Content -Path $p -Raw }}"
+            f"if (Test-Path $p) {{ Get-Content -Path $p -Raw }} "
+            f"}} finally {{ "
+            f"Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue; "
+            f"Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue "
+            f"}}"
         )
         try:
             result = session.run_ps(ps_cmd)
@@ -540,33 +542,44 @@ def _collect_ssh_device(
             connect_kw["sock"] = channel
             connect_kw["hostname"] = connect_host
         client.connect(**connect_kw)
-        if py_local.is_file():
-            remote_py = f"/tmp/pqdisco_collect_{uuid.uuid4().hex[:8]}.py"
+        remote_temps: list[str] = [remote_out]
+        try:
+            if py_local.is_file():
+                remote_script = f"/tmp/pqdisco_collect_{uuid.uuid4().hex[:8]}.py"
+                remote_temps.append(remote_script)
+                with client.open_sftp() as sftp:
+                    sftp.put(str(py_local), remote_script)
+                cmd = f"python3 {shlex.quote(remote_script)} {shlex.quote(remote_out)}"
+            else:
+                remote_script = f"/tmp/pqdisco_collect_{uuid.uuid4().hex[:8]}.sh"
+                remote_temps.append(remote_script)
+                with client.open_sftp() as sftp:
+                    sftp.put(str(sh_local), remote_script)
+                cmd = f"bash {shlex.quote(remote_script)} {shlex.quote(remote_out)}"
+            _stdin, stdout, stderr = client.exec_command(cmd, timeout=120)
+            exit_code = stdout.channel.recv_exit_status()
+            if exit_code != 0:
+                err = _sanitize_collector_output(stderr.read().decode("utf-8", errors="replace"), limit=1500)
+                return _write_collector_error(
+                    out_raw,
+                    prefix=prefix,
+                    customer_id=customer_id,
+                    host_id=host_id,
+                    connect_host=connect_host,
+                    collector=REMOTE_COLLECTOR_SSH,
+                    reason="ssh_collector_failed",
+                    evidence={"exit_code": exit_code, "stderr": err},
+                )
             with client.open_sftp() as sftp:
-                sftp.put(str(py_local), remote_py)
-            cmd = f"python3 {shlex.quote(remote_py)} {shlex.quote(remote_out)}"
-        else:
-            remote_sh = f"/tmp/pqdisco_collect_{uuid.uuid4().hex[:8]}.sh"
-            with client.open_sftp() as sftp:
-                sftp.put(str(sh_local), remote_sh)
-            cmd = f"bash {shlex.quote(remote_sh)} {shlex.quote(remote_out)}"
-        _stdin, stdout, stderr = client.exec_command(cmd, timeout=120)
-        exit_code = stdout.channel.recv_exit_status()
-        if exit_code != 0:
-            err = _sanitize_collector_output(stderr.read().decode("utf-8", errors="replace"), limit=1500)
-            return _write_collector_error(
-                out_raw,
-                prefix=prefix,
-                customer_id=customer_id,
-                host_id=host_id,
-                connect_host=connect_host,
-                collector=REMOTE_COLLECTOR_SSH,
-                reason="ssh_collector_failed",
-                evidence={"exit_code": exit_code, "stderr": err},
-            )
-        with client.open_sftp() as sftp:
-            with sftp.open(remote_out, "r") as rf:
-                payload = rf.read().decode("utf-8", errors="replace")
+                with sftp.open(remote_out, "r") as rf:
+                    payload = rf.read().decode("utf-8", errors="replace")
+        finally:
+            for remote_path in remote_temps:
+                try:
+                    with client.open_sftp() as sftp:
+                        sftp.remove(remote_path)
+                except Exception:  # noqa: BLE001 — best-effort cleanup of remote temps
+                    pass
     except Exception as exc:  # noqa: BLE001
         return _write_collector_error(
             out_raw,

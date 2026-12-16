@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,7 +16,7 @@ from pqdisco.export_cbom import export_cbom
 from pqdisco.export_report import export_reports
 from pqdisco.merge import discover_customer_ids, merge_dir, write_jsonl
 from pqdisco import plugins
-from pqdisco.paths import WORKSPACE_ENV, collectors_dir, examples_dir, rules_dir, workspace_root
+from pqdisco.paths import WORKSPACE_ENV, collectors_dir, rules_dir, workspace_root
 from pqdisco.run_collectors import collect_host, load_profile, write_self_test_findings
 from pqdisco.score import load_rules, score_findings
 
@@ -48,6 +47,16 @@ def _print_auth_checklist() -> None:
     print("")
 
 
+def _customer_filename_id(profile: dict, *, default: str | None = None) -> str | None:
+    """Path-safe customer id for out/raw filenames (collapses reserved ``__``)."""
+    from pqdisco.run_manifest import coerce_path_id
+
+    raw = (profile.get("customer") or {}).get("id") or profile.get("profile_name")
+    if not raw:
+        return default
+    return coerce_path_id(str(raw), field="customer_id", default=default or "customer")
+
+
 def _print_doctor_summary_hint(profile_hint: str | None = None) -> None:
     from pqdisco.doctor import format_report, run_doctor
 
@@ -66,28 +75,24 @@ def _print_doctor_summary_hint(profile_hint: str | None = None) -> None:
 def cmd_init(args: argparse.Namespace) -> int:
     # init creates a workspace where it is run (or at $PQDISCO_HOME), unlike lookups that fall back
     # to the user data dir when the cwd is not a workspace.
+    from pqdisco.profile_create import ensure_workspace
+
     env_home = os.environ.get(WORKSPACE_ENV, "").strip()
     root = Path(env_home).expanduser() if env_home else Path.cwd()
-    root.mkdir(parents=True, exist_ok=True)
-    examples = examples_dir()
-    example = examples / "targets.example.yaml"
-    dest = root / "targets.yaml"
-    if not dest.exists() and example.exists():
-        shutil.copy(example, dest)
-        print(f"Created {dest} from targets.example.yaml — edit before scanning.")
+    before_targets = (root / "targets.yaml").exists()
+    before_examples = {
+        name: (root / "profiles" / name).exists()
+        for name in ("customer_profile.example.yaml", "acme-corp.example.yaml")
+    }
+    ensure_workspace(root, copy_examples=True)
+    if not before_targets and (root / "targets.yaml").exists():
+        print(f"Created {root / 'targets.yaml'} from targets.example.yaml — edit before scanning.")
     else:
-        print(f"{dest} already exists or example missing.")
-    profiles_dir = root / "profiles"
-    profiles_dir.mkdir(exist_ok=True)
-    for name in ("customer_profile.example.yaml", "acme-corp.example.yaml"):
-        src = examples / name
-        cust_dest = profiles_dir / name
-        if src.exists() and not cust_dest.exists():
-            shutil.copy(src, cust_dest)
-            print(f"Created {cust_dest} — copy/rename per client and fill devices[].")
-    out = root / "out"
-    for sub in ("raw", "scored", "report", "runs", "jobs"):
-        (out / sub).mkdir(parents=True, exist_ok=True)
+        print(f"{root / 'targets.yaml'} already exists or example missing.")
+    for name, existed in before_examples.items():
+        dest = root / "profiles" / name
+        if not existed and dest.exists():
+            print(f"Created {dest} — or run `pqdisco create <id>` for a real client profile.")
     print(f"Workspace: {root}  (set {WORKSPACE_ENV} to use it from any directory)")
     print(f"Rules: {rules_dir()}")
     _print_auth_checklist()
@@ -96,13 +101,57 @@ def cmd_init(args: argparse.Namespace) -> int:
         _print_doctor_summary_hint(getattr(args, "profile", None))
     else:
         print("Tip: `pqdisco doctor` — add `--doctor` to init for a one-line health summary.")
-    print("Ready. Prefer: pqdisco engage --profile profiles/<client>.yaml")
+    print("Ready. Create a client: pqdisco create <customer-id>")
+    print("       Then engage:   pqdisco engage --profile profiles/<customer-id>.yaml")
+    return 0
+
+
+def cmd_create(args: argparse.Namespace) -> int:
+    """Create profiles/<id>.yaml interactively or from flags (UI/scripts)."""
+    from pqdisco.profile_create import create_from_args
+
+    interactive = None
+    if getattr(args, "yes", False) or getattr(args, "non_interactive", False):
+        interactive = False
+    try:
+        dest = create_from_args(
+            customer_id=args.customer_id,
+            name=args.name,
+            engagement=args.engagement,
+            ticket=args.ticket,
+            notes=args.notes,
+            confirmed=bool(args.confirmed),
+            contact_executive=args.contact_executive,
+            contact_technical=args.contact_technical,
+            device_specs=list(args.device or []),
+            force=bool(args.force),
+            non_interactive=bool(args.non_interactive or args.yes),
+            interactive=interactive,
+            root=Path(args.dir).expanduser() if args.dir else None,
+            init_workspace=not bool(args.no_init),
+        )
+    except FileExistsError as exc:
+        print(str(exc))
+        print("Hint: pass --force to overwrite, or choose another id.")
+        return 1
+    except ValueError as exc:
+        print(f"create failed: {exc}")
+        return 2
+
+    print(f"Created {dest}")
+    print("Next:")
+    print(f"  1. Review devices[] and authorization in {dest}")
+    print("  2. Set authorization.confirmed: true after written authorization")
+    print(f"  3. pqdisco engage --profile {dest.as_posix()}")
+    if not args.confirmed:
+        _print_auth_checklist()
     return 0
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     from pqdisco.doctor import (
         apply_fixes,
+        clear_optional_imports,
         doctor_exit_code,
         format_fix_results,
         format_report,
@@ -145,15 +194,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     results = apply_fixes(actions, progress=lambda msg: print(msg, flush=True))
     print(format_fix_results(results))
 
-    # Clear failed WeasyPrint / sslyze import caches before re-check.
-    for mod in list(sys.modules):
-        if (
-            mod == "weasyprint"
-            or mod.startswith("weasyprint.")
-            or mod == "sslyze"
-            or mod.startswith("sslyze.")
-        ):
-            del sys.modules[mod]
+    clear_optional_imports()
 
     print("")
     print("Re-check after auto-fix:")
@@ -202,7 +243,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
     agent_rc = _agent_hosts_gate(profile, out_dir, args)
     if agent_rc is not None:
         return agent_rc
-    cust = (profile.get("customer") or {}).get("id") or profile.get("profile_name")
+    cust = _customer_filename_id(profile)
     if getattr(args, "self_test", False):
         paths = write_self_test_findings(out_dir / "raw", customer_id=cust)
         print("Self-test collection (synthetic findings, no host probes):")
@@ -216,23 +257,30 @@ def cmd_collect(args: argparse.Namespace) -> int:
     vendor_out = out_dir / "raw" / vendor_name
     rc = 0
     if vendor_script.exists():
-        vendor_proc = proc.run(
-            [
-                sys.executable,
-                str(vendor_script),
-                "--profile",
-                str(Path(args.profile).resolve()),
-                "--rules",
-                str(rules_dir()),
-                "-o",
-                str(vendor_out),
-            ],
-            check=False,
-            timeout=None,  # spans every device; the script applies per-request timeouts
-        )
+        from pqdisco.storage import materialize_plaintext
+
+        with materialize_plaintext(Path(args.profile).resolve()) as prof:
+            vendor_proc = proc.run(
+                [
+                    sys.executable,
+                    str(vendor_script),
+                    "--profile",
+                    str(prof),
+                    "--rules",
+                    str(rules_dir()),
+                    "-o",
+                    str(vendor_out),
+                ],
+                check=False,
+                timeout=None,  # spans every device; the script applies per-request timeouts
+            )
         paths.append(vendor_out)
         if vendor_proc.returncode != 0:
             rc = vendor_proc.returncode
+    from pqdisco.storage import promote
+
+    for p in paths:
+        promote(Path(p))
     print("Collection outputs:")
     for p in paths:
         print(f"  {p}")
@@ -247,7 +295,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
         blocked = _require_authorization(profile, for_active_probe=True)
         if blocked is not None:
             return blocked
-    cust = (profile.get("customer") or {}).get("id") or profile.get("profile_name")
+    cust = _customer_filename_id(profile) if profile else None
     default_out = f"out/raw/network_probes_{cust}.jsonl" if cust else "out/raw/network_probes.jsonl"
     # If caller left the generic default and we know the customer, prefer scoped path
     out_arg = getattr(args, "out", None)
@@ -269,7 +317,18 @@ def cmd_probe(args: argparse.Namespace) -> int:
     if depth:
         cmd.extend(["--depth", str(depth)])
     # One process probes every target; the probe applies its own per-target timeouts.
-    completed = proc.run(cmd, check=False, timeout=None)
+    from pqdisco.storage import materialize_plaintext, promote
+
+    if profile_path:
+        with materialize_plaintext(profile_path.resolve()) as prof:
+            # Replace --profile path with plaintext temp for sealed profiles.
+            if "--profile" in cmd:
+                i = cmd.index("--profile")
+                cmd[i + 1] = str(prof)
+            completed = proc.run(cmd, check=False, timeout=None)
+    else:
+        completed = proc.run(cmd, check=False, timeout=None)
+    promote(out)
     return completed.returncode
 
 
@@ -279,7 +338,7 @@ def cmd_azure(args: argparse.Namespace) -> int:
     blocked = _require_authorization(profile, for_active_probe=True)
     if blocked is not None:
         return blocked
-    cust = (profile.get("customer") or {}).get("id") or profile.get("profile_name")
+    cust = _customer_filename_id(profile)
     default_out = f"out/raw/azure_{cust}.jsonl" if cust else "out/raw/azure.jsonl"
     out_arg = getattr(args, "out", None)
     if out_arg in (None, "out/raw/azure.jsonl") and cust:
@@ -288,18 +347,23 @@ def cmd_azure(args: argparse.Namespace) -> int:
         out = Path(out_arg or default_out)
     if not out.is_absolute():
         out = workspace_root() / out
-    return proc.run(
-        [
-            sys.executable,
-            str(script),
-            "--profile",
-            str(Path(args.profile).resolve()),
-            "-o",
-            str(out),
-        ],
-        check=False,
-        timeout=None,  # spans every subscription and service; SDK calls carry their own timeouts
-    ).returncode
+    from pqdisco.storage import materialize_plaintext, promote
+
+    with materialize_plaintext(Path(args.profile).resolve()) as prof:
+        rc = proc.run(
+            [
+                sys.executable,
+                str(script),
+                "--profile",
+                str(prof),
+                "-o",
+                str(out),
+            ],
+            check=False,
+            timeout=None,  # spans every subscription and service; SDK calls carry their own timeouts
+        ).returncode
+    promote(out)
+    return rc
 
 
 def write_findings_history(out_dir: Path, run_id: str, scored: list[dict]) -> Path:
@@ -360,8 +424,10 @@ def cmd_score(args: argparse.Namespace) -> int:
     # Also dump JSON array for convenience
     import json
 
-    (out_dir / "findings.json").write_text(json.dumps(scored, indent=2), encoding="utf-8")
-    (out_dir / "run_id.txt").write_text(run_id + "\n", encoding="utf-8")
+    from pqdisco.storage import write_text
+
+    write_text(out_dir / "findings.json", json.dumps(scored, indent=2))
+    write_text(out_dir / "run_id.txt", run_id + "\n")
     try:
         write_findings_history(out_dir, run_id, scored)
     except (OSError, ValueError) as exc:
@@ -417,7 +483,9 @@ def cmd_report(args: argparse.Namespace) -> int:
     if not run_id:
         rid_file = scored_dir / "run_id.txt"
         if rid_file.exists():
-            run_id = rid_file.read_text(encoding="utf-8").strip() or None
+            from pqdisco.fsutil import read_text
+
+            run_id = read_text(rid_file).strip() or None
     formats = [x.strip() for x in (args.format or "cbom,markdown,customer").split(",") if x.strip()]
     profile: dict = {}
     profile_name = "scan"
@@ -470,13 +538,18 @@ def cmd_agent_bundle(args: argparse.Namespace) -> int:
     out = Path(args.output)
     if not out.is_absolute():
         out = workspace_root() / out
+    customer_id = None
+    profile_path = getattr(args, "profile", None)
+    if profile_path:
+        profile = load_profile(Path(profile_path))
+        customer_id = (profile.get("customer") or {}).get("id") or profile.get("profile_name")
     plat = args.platform.lower()
     if plat == "all":
-        paths = bundle_agent_all(out)
+        paths = bundle_agent_all(out, customer_id=customer_id)
         for p in paths:
             print(f"Wrote {p}")
         return 0
-    path = bundle_agent(out, plat)
+    path = bundle_agent(out, plat, customer_id=customer_id)
     print(f"Wrote {path}")
     return 0
 
@@ -485,7 +558,12 @@ def cmd_agent_ingest(args: argparse.Namespace) -> int:
     import json
     import zipfile
 
-    from pqdisco.agent_ops import AgentIngestError, ingest_agent_pack, resolve_agent_require_hmac
+    from pqdisco.agent_ops import (
+        AgentIngestError,
+        ingest_agent_pack,
+        profile_agent_require_signature,
+        resolve_agent_require_hmac,
+    )
 
     out_base = Path(args.out)
     if not out_base.is_absolute():
@@ -532,12 +610,14 @@ def cmd_agent_ingest(args: argparse.Namespace) -> int:
             return 2
 
     require_hmac = resolve_agent_require_hmac(profile)
+    require_signature = profile_agent_require_signature(profile)
     try:
         result = ingest_agent_pack(
             pack_path,
             out_base,
             require_checksum=not args.no_checksum,
             require_hmac=require_hmac,
+            require_signature=require_signature,
             allow_unsigned_agents=allow_unsigned,
         )
     except AgentIngestError as exc:
@@ -563,7 +643,7 @@ def cmd_engage(args: argparse.Namespace) -> int:
     if blocked is not None:
         return blocked
 
-    cust = (profile.get("customer") or {}).get("id") or profile.get("profile_name") or "customer"
+    cust = _customer_filename_id(profile, default="customer") or "customer"
     raw_base_early = Path(profile.get("output_dir") or getattr(args, "out", None) or "out")
     if not raw_base_early.is_absolute():
         raw_base_early = workspace_root() / raw_base_early
@@ -684,7 +764,7 @@ def cmd_all(args: argparse.Namespace) -> int:
     blocked = _require_authorization(profile, for_active_probe=True)
     if blocked is not None:
         return blocked
-    cust0 = (profile.get("customer") or {}).get("id") or profile.get("profile_name") or "customer"
+    cust0 = _customer_filename_id(profile, default="customer") or "customer"
     raw_guess = Path(profile.get("output_dir") or getattr(args, "out", None) or "out")
     if not raw_guess.is_absolute():
         raw_guess = workspace_root() / raw_guess
@@ -700,7 +780,7 @@ def cmd_all(args: argparse.Namespace) -> int:
     if rc != 0:
         return rc
     collectors.append("collect")
-    cust = (profile.get("customer") or {}).get("id") or profile.get("profile_name") or "customer"
+    cust = _customer_filename_id(profile, default="customer") or "customer"
     raw_base = Path(profile.get("output_dir") or args.out or "out")
     if not raw_base.is_absolute():
         raw_base = workspace_root() / raw_base
@@ -787,6 +867,67 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         help="Optional profile path for --doctor summary",
     )
     s.set_defaults(func=cmd_init)
+
+    s = sub.add_parser(
+        "create",
+        help="Create a customer profile (interactive prompts, or flags for UI/scripts)",
+    )
+    s.add_argument(
+        "customer_id",
+        help="Customer id / slug (written to profiles/<id>.yaml)",
+    )
+    s.add_argument("--name", default=None, help="Display name (default: customer id)")
+    s.add_argument(
+        "--engagement",
+        default=None,
+        help='Engagement title (default: "PQC / CNSA readiness assessment")',
+    )
+    s.add_argument("--ticket", default=None, help="Authorization ticket / SoW reference")
+    s.add_argument("--notes", default=None, help="Authorization notes")
+    s.add_argument(
+        "--confirmed",
+        action="store_true",
+        help="Set authorization.confirmed=true (only after written authorization)",
+    )
+    s.add_argument("--contact-executive", default=None, dest="contact_executive")
+    s.add_argument("--contact-technical", default=None, dest="contact_technical")
+    s.add_argument(
+        "--device",
+        action="append",
+        default=[],
+        help=(
+            "Device spec (repeatable). KEY=VALUE,... e.g. "
+            "name=fw01,host=192.0.2.1,role=firewall,tls=true,ssh=true — "
+            "or a bare host/IP"
+        ),
+    )
+    s.add_argument(
+        "--dir",
+        default=None,
+        help="Workspace directory (default: $PQDISCO_HOME or cwd); created if missing",
+    )
+    s.add_argument(
+        "--no-init",
+        action="store_true",
+        help="Do not scaffold profiles/out/targets when missing",
+    )
+    s.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing profiles/<id>.yaml",
+    )
+    s.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Never prompt; use flags/defaults only (for UI/scripts/CI)",
+    )
+    s.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="Same as --non-interactive",
+    )
+    s.set_defaults(func=cmd_create)
 
     s = sub.add_parser(
         "doctor",
@@ -883,7 +1024,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         "--no-poam-persist",
         dest="no_persist",
         action="store_true",
-        help="Plugins build stateful artifacts (e.g. the Enterprise POA&M tracker) in memory only",
+        help="Plugins build stateful artifacts (e.g. a future POA&M tracker) in memory only",
     )
     s.set_defaults(func=cmd_report)
 
@@ -908,7 +1049,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
 
     s = sub.add_parser(
         "engage",
-        help="Full offline engagement: doctor → collect → probe → score → reports → evidence/deliverable zips",
+        help="Full offline engagement: doctor -> collect -> probe -> score -> reports -> evidence/deliverable zips",
     )
     s.add_argument("--profile", required=True, help="Customer profile with devices[] inventory")
     s.add_argument("--out", default=None, help="Output base (default: profile output_dir or out/)")
@@ -948,11 +1089,15 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         "--platform",
         required=True,
         choices=["windows", "linux", "all"],
-        help="Target OS bundle (all → *_windows.zip and *_linux.zip)",
+        help="Target OS bundle (all -> *_windows.zip and *_linux.zip)",
     )
     ab.add_argument("-o", "--output", required=True, help="Output .zip path or stem when --platform all")
+    ab.add_argument(
+        "--profile",
+        default=None,
+        help="Customer profile YAML (binds customer_id into agent-keys metadata)",
+    )
     ab.set_defaults(func=cmd_agent_bundle)
-
     ai = agent_sub.add_parser("ingest", help="Validate and import customer evidence.zip")
     ai.add_argument("pack", help="Path to evidence.zip from offline agent")
     ai.add_argument(
@@ -981,7 +1126,7 @@ def build_parser(prog: str = "pqdisco", version: str | None = None) -> argparse.
         register(sub)
     for name, help_text in plugins.ENTERPRISE_COMMANDS.items():
         if name not in sub.choices:
-            s = sub.add_parser(name, help=f"{help_text} (requires PQDisco Enterprise)", add_help=False)
+            s = sub.add_parser(name, help=f"{help_text}", add_help=False)
             s.add_argument("rest", nargs=argparse.REMAINDER)
             s.set_defaults(func=_enterprise_only(name))
 

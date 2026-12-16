@@ -25,6 +25,7 @@ classifiers = [
 ]
 dependencies = [
   "PyYAML>=6.0",
+  "cryptography>=42",
 ]
 
 [project.optional-dependencies]
@@ -41,6 +42,7 @@ azure = [
 ]
 remote = ["pywinrm>=0.4", "paramiko>=3.0"]
 snmp = ["pysnmp>=7.1"]
+sslyze = ["sslyze>=5.0"]
 
 [project.scripts]
 pqdisco = "pqdisco.cli:main"

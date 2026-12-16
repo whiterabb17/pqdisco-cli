@@ -20,8 +20,6 @@ _ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_ROOT / "orchestrator"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from adapters import ADAPTERS, VERIFICATION_NOTE, adapter_id  # noqa: E402
-from adapters.fortios import fortios_status as _fortios_status  # noqa: E402,F401
-from adapters.sfos import sfos_status as _sfos_status  # noqa: E402,F401
 from adapters.transport import auth_request as _auth_request  # noqa: E402
 from adapters.transport import env as _env  # noqa: E402
 from adapters.transport import TLS_REQUIRED, api_host, api_path, api_port, tls_mode  # noqa: E402
@@ -47,17 +45,6 @@ _SECRET_EVIDENCE_KEYS = frozenset(
         "token",
     }
 )
-
-
-def _parse_version_tuple(version: str) -> tuple[int, ...]:
-    """Parse dotted numeric version; ignore trailing labels. Empty → (0,)."""
-    parts: list[int] = []
-    for tok in re.split(r"[^\d]+", str(version or "")):
-        if tok.isdigit():
-            parts.append(int(tok))
-        if len(parts) >= 4:
-            break
-    return tuple(parts) if parts else (0,)
 
 
 def _banner(host: str, port: int, timeout: float = _LIVE_PROBE_TIMEOUT) -> str:
@@ -631,7 +618,7 @@ def _vendor_finding(
             algorithms.append("ios-xe 17")
         if pl in {"ftd", "firepower", "asa"}:
             algorithms.append(f"product:{pl}")
-        if _parse_version_tuple(version) >= (26, 0):
+        if (parse_version(version) or (0,)) >= (26, 0):
             algorithms.append("ios-xe-26")
     if name == "sophos":
         algorithms.append("sophos")
@@ -727,6 +714,7 @@ def collect(profile: dict[str, Any], rules_dir: Path) -> list[dict[str, Any]]:
     for path in profile.get("wireguard_configs") or []:
         p = Path(path)
         if p.exists():
+            # Per-peer config_mtime / config_age_days; preshared keys are never copied out.
             algs, evidence = wireguard_config_fields(p)
         else:
             algs, evidence = ["WireGuard", "config_missing"], {"path": str(p)}

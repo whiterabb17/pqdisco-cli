@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import platform
 import re
@@ -12,7 +13,7 @@ import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from pqdisco.schema import utc_now
 
@@ -41,11 +42,10 @@ def new_run_id() -> str:
 
 
 def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    """Hash plaintext contents (decrypts PQDENC1 via the active storage store)."""
+    from pqdisco.storage import read_bytes
+
+    return hashlib.sha256(read_bytes(Path(path))).hexdigest()
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -107,6 +107,37 @@ def sanitize_path_id(value: str, *, field: str = "id") -> str:
     return raw
 
 
+def coerce_path_id(value: str, *, field: str = "id", default: str = "unknown") -> str:
+    """Return a path-safe id, collapsing reserved ``__`` and other unsafe chars.
+
+    Prefer this for filenames derived from profile/device labels that may contain
+    spaces or ``__`` (which would otherwise break ``customer__host`` parsing).
+    When normalization changes the value, a short hash suffix avoids colliding
+    with a different already-safe id (e.g. ``__acme`` must not become ``acme``).
+    """
+    import hashlib
+    import re
+
+    try:
+        return sanitize_path_id(value, field=field)
+    except ValueError:
+        raw = (value or "").strip()
+        cleaned = re.sub(r"\.\.+", ".", raw)
+        cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", cleaned)
+        while "__" in cleaned:
+            cleaned = cleaned.replace("__", "-")
+        cleaned = cleaned.strip("-._") or default
+        # Leave room for ``-<8 hex>`` under the 128-char sanitize limit.
+        if len(cleaned) > 100:
+            cleaned = cleaned[:100].rstrip("-._") or default
+        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+        candidate = f"{cleaned}-{digest}"
+        try:
+            return sanitize_path_id(candidate, field=field)
+        except ValueError:
+            return sanitize_path_id(f"{default}-{digest}", field=field)
+
+
 def runs_dir(out_base: Path) -> Path:
     d = out_base / "runs"
     d.mkdir(parents=True, exist_ok=True)
@@ -145,7 +176,9 @@ def resolve_engagement_run_id(
         latest = root / f"latest_{cid}.json"
         if latest.is_file():
             try:
-                data = json.loads(latest.read_text(encoding="utf-8"))
+                from pqdisco.fsutil import read_json
+
+                data = read_json(latest)
                 rid = str(data.get("run_id") or "").strip()
                 if rid:
                     return sanitize_path_id(rid, field="run_id")
@@ -161,7 +194,9 @@ def resolve_engagement_run_id(
                 if not path.is_file():
                     continue
                 try:
-                    data = json.loads(path.read_text(encoding="utf-8"))
+                    from pqdisco.fsutil import read_json
+
+                    data = read_json(path)
                 except Exception:  # noqa: BLE001
                     continue
                 hosts = data.get("hosts") or []
@@ -244,15 +279,14 @@ def build_manifest(
 
 
 def write_manifest(out_base: Path, run_id: str, manifest: dict[str, Any]) -> Path:
+    from pqdisco.storage import write_text
+
     dest = run_dir(out_base, run_id) / "manifest.json"
-    dest.write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    write_text(dest, json.dumps(manifest, indent=2, sort_keys=True))
     # Also keep a pointer to the latest run for this customer
     cid = str(manifest.get("customer_id") or "unknown")
     latest = runs_dir(out_base) / f"latest_{cid}.json"
-    latest.write_text(
-        json.dumps({"run_id": run_id, "manifest": str(dest)}, indent=2),
-        encoding="utf-8",
-    )
+    write_text(latest, json.dumps({"run_id": run_id, "manifest": str(dest)}, indent=2))
     return dest
 
 
@@ -272,21 +306,25 @@ def write_evidence_zip(
             return file_hashes[path]
         return sha256_file(path)
 
+    from pqdisco.storage import read_bytes, write_bytes
+
     dest = run_dir(out_base, run_id) / "evidence.zip"
-    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.write(manifest_path, arcname="manifest.json")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("manifest.json", read_bytes(manifest_path))
         if profile_path and profile_path.is_file():
-            zf.write(profile_path, arcname=f"profile/{profile_path.name}")
+            zf.writestr(f"profile/{profile_path.name}", read_bytes(profile_path))
         for path in raw_files:
             if path.is_file():
-                zf.write(path, arcname=f"raw/{path.name}")
-        # Include a SHA256SUMS file for offline verification
+                zf.writestr(f"raw/{path.name}", read_bytes(path))
+        # Include a SHA256SUMS file for offline verification (plaintext digests)
         lines = []
         for path in raw_files:
             if path.is_file():
                 lines.append(f"{_hash(path)}  raw/{path.name}")
         lines.append(f"{_hash(manifest_path)}  manifest.json")
         zf.writestr("SHA256SUMS", "\n".join(lines) + "\n")
+    write_bytes(dest, buf.getvalue())
     return dest
 
 
@@ -341,22 +379,29 @@ def snapshot_readiness(
     hist.mkdir(parents=True, exist_ok=True)
     dest = hist / f"{safe_rid}_readiness.json"
     run_id = safe_rid
+    from pqdisco.fsutil import atomic_write_text, read_json, read_text
+
     if readiness is not None:
         payload = dict(readiness)
         payload.setdefault("run_id", run_id)
-        dest.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        atomic_write_text(dest, json.dumps(payload, indent=2))
         return dest
     if not src.exists():
         return None
     try:
-        data = json.loads(src.read_text(encoding="utf-8"))
+        data = read_json(src)
         if isinstance(data, dict):
             data["run_id"] = run_id
-            dest.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            atomic_write_text(dest, json.dumps(data, indent=2))
             return dest
+        atomic_write_text(dest, read_text(src))
+        return dest
     except Exception:  # noqa: BLE001
         pass
-    shutil.copy2(src, dest)
+    try:
+        atomic_write_text(dest, read_text(src))
+    except Exception:  # noqa: BLE001
+        shutil.copy2(src, dest)
     return dest
 
 
@@ -413,6 +458,8 @@ def summarize_run_manifest(
 
 def archive_prior_reports(report_out: Path, run_id: str) -> list[Path]:
     """Copy current HTML/MD report artifacts into history before overwrite."""
+    from pqdisco.fsutil import atomic_write_bytes, read_bytes
+
     hist = report_out / "history" / run_id
     if not report_out.exists():
         return []
@@ -427,7 +474,8 @@ def archive_prior_reports(report_out: Path, run_id: str) -> list[Path]:
     for path in existing:
         if path.is_file():
             dest = hist / path.name
-            shutil.copy2(path, dest)
+            # Re-seal under the destination path (AAD binds relative path).
+            atomic_write_bytes(dest, read_bytes(path))
             copied.append(dest)
     return copied
 
@@ -454,14 +502,18 @@ def collect_raw_files(raw_dir: Path, customer_id: str | None = None) -> list[Pat
 
 def write_deliverable_zip(out_base: Path, run_id: str, report_dir: Path) -> Path:
     """Zip customer-facing report artifacts for handoff (``out/runs/<run_id>/deliverable.zip``)."""
+    from pqdisco.storage import read_bytes, write_bytes
+
     dest = run_dir(out_base, run_id) / "deliverable.zip"
-    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         if report_dir.is_dir():
             for path in sorted(report_dir.rglob("*")):
                 if not path.is_file():
                     continue
                 arc = path.relative_to(report_dir).as_posix()
-                zf.write(path, arcname=arc)
+                zf.writestr(arc, read_bytes(path))
+    write_bytes(dest, buf.getvalue())
     return dest
 
 
@@ -514,6 +566,3 @@ def finalize_run(
         if snap:
             artifacts["readiness_history"] = snap
     return artifacts
-
-
-ProgressCallback = Callable[[str], None]

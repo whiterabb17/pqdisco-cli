@@ -238,6 +238,10 @@ def test_wireguard_per_peer_psk(tmp_path: Path) -> None:
     dumped = json.dumps(ev)
     assert "aaaa" not in dumped and "bbbb" not in dumped and "peer1" not in dumped
     assert ev["peers"][1]["endpoint"] == "vpn.example.com" and ev["peers"][1]["allowed_ips"] == 2
+    assert isinstance(ev["config_age_days"], int) and ev["config_mtime"].endswith("Z")
+    assert ev["peers"][0]["config_mtime"] == ev["config_mtime"]
+    assert ev["peers"][0]["psk_rotation_due"] is False  # fresh config, even with a PSK
+    assert ev["peers"][1]["psk_rotation_due"] is False  # no PSK, so not a rotation of an existing one
 
     conf.write_text(WG_PARTIAL.replace("AllowedIPs = 10.1.0.0/24", "PresharedKey = cccc\nAllowedIPs = 10.1.0.0/24"),
                     encoding="utf-8")
@@ -249,6 +253,7 @@ def test_wireguard_per_peer_psk(tmp_path: Path) -> None:
     dpapi.write_bytes(b"\x01\x00\x00binary")
     algs, ev = artifacts.wireguard_config_fields(dpapi)
     assert "PresharedKey_unknown" in algs and ev["psk_status"] == "unknown"
+    assert isinstance(ev["config_age_days"], int) and "peers" not in ev
 
 
 # --- isolation -----------------------------------------------------------------------------------

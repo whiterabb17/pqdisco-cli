@@ -20,21 +20,48 @@ from .acronis_cloud import acronis_status
 from .cisco_asa import asa_status
 from .cisco_fmc import fmc_status
 from .cisco_restconf import restconf_status
-from .fortios import fortios_status
-from .sfos import sfos_status
+from .fortios import fortios_depth, fortios_status
+from .sfos import sfos_depth, sfos_status
 from .transport import VERIFICATION_NOTE
-from .unifi import unifi_status
+from .unifi import unifi_local_wireguard, unifi_status
 
 Adapter = Callable[..., dict[str, Any]]
 
+
+def _want_depth(entry: dict[str, Any]) -> bool:
+    if entry.get("appliance_depth"):
+        return True
+    probes = entry.get("probes")
+    return isinstance(probes, str) and probes.strip().lower() == "deep"
+
+
+def _fortios_adapter(entry: dict[str, Any], request=None) -> dict[str, Any]:
+    if _want_depth(entry):
+        return fortios_depth(entry, request)
+    return fortios_status(entry, request)
+
+
+def _sfos_adapter(entry: dict[str, Any], request=None) -> dict[str, Any]:
+    if _want_depth(entry):
+        return sfos_depth(entry, request)
+    return sfos_status(entry, request)
+
+
+def _unifi_adapter(entry: dict[str, Any], request=None) -> dict[str, Any]:
+    base = unifi_status(entry, request)
+    if entry.get("local_session") or entry.get("appliance_depth"):
+        base["local_wireguard"] = unifi_local_wireguard(entry, request)
+    return base
+
+
 ADAPTERS: dict[str, Adapter] = {
-    "fortios": fortios_status,
-    "sfos": sfos_status,
+    "fortios": _fortios_adapter,
+    "sfos": _sfos_adapter,
     "cisco_fmc": fmc_status,
     "cisco_asa": asa_status,
     "cisco_restconf": restconf_status,
     "acronis_cloud": acronis_status,
-    "unifi": unifi_status,
+    "unifi": _unifi_adapter,
 }
 
 _VENDOR_ALIASES = {"fortigate": "fortinet", "ubiquiti": "unifi"}

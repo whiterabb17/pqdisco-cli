@@ -9,6 +9,7 @@ Plugins are ordinary installed distributions that declare entry points in these 
 ``pqdisco.report_themes``      ``ReportTheme`` (or list / factory)
 ``pqdisco.pdf_renderers``      ``PdfRenderer`` (or factory)
 ``pqdisco.doctor_checks``      callable ``check(report)`` appending ``DoctorReport`` results
+``pqdisco.storage``            ``Storage`` / ``StoragePlugin`` (first wins; default PlainStore)
 =============================  ==========================================================
 
 Applications that embed pqdisco (a launcher that wraps ``pqdisco.cli.main``) can instead add
@@ -36,20 +37,30 @@ GROUP_SECTIONS = "pqdisco.report_sections"
 GROUP_THEMES = "pqdisco.report_themes"
 GROUP_PDF = "pqdisco.pdf_renderers"
 GROUP_DOCTOR = "pqdisco.doctor_checks"
-GROUPS = (GROUP_CLI, GROUP_EXPORTERS, GROUP_SECTIONS, GROUP_THEMES, GROUP_PDF, GROUP_DOCTOR)
+GROUP_STORAGE = "pqdisco.storage"
+GROUPS = (
+    GROUP_CLI,
+    GROUP_EXPORTERS,
+    GROUP_SECTIONS,
+    GROUP_THEMES,
+    GROUP_PDF,
+    GROUP_DOCTOR,
+    GROUP_STORAGE,
+)
 
 DISABLE_ENV = "PQDISCO_DISABLE_PLUGINS"
 
-# Commands provided by PQDisco Enterprise; the core registers a stub when they are absent.
+# Reserved for the PQDisco Enterprise UI (in development); core stubs them when absent.
 ENTERPRISE_COMMANDS = {
-    "poam": "POA&M tracker: sync, list, export, set",
-    "ui": "Launch the local orchestrator web UI",
+    "poam": "POA&M tracker (Enterprise UI - in development)",
+    "ui": "Launch the local Enterprise orchestrator UI (in development)",
 }
 
 def enterprise_hint(feature: str) -> str:
     return (
-        f"{feature} is part of PQDisco Enterprise, which runs as its own `pqdisco-enterprise` "
-        "command (see 'Enterprise edition' in the pqdisco README)."
+        f"{feature} will be provided by the PQDisco Enterprise UI (currently in development). "
+        "See 'Enterprise UI (in development)' in the pqdisco README. "
+        "The open-source CLI remains fully usable without it."
     )
 
 
@@ -194,6 +205,11 @@ def pdf_renderer() -> PdfRenderer | None:
 
 def doctor_checks() -> list[Callable[[Any], None]]:
     return list(_load(GROUP_DOCTOR, None))
+
+
+def storage_plugins() -> list[Any]:
+    """Raw objects from ``pqdisco.storage`` (first usable store wins in ``pqdisco.storage.get``)."""
+    return list(_load(GROUP_STORAGE, None))
 
 
 def installed() -> dict[str, list[str]]:

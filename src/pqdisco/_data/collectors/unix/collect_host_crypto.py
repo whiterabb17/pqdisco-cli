@@ -534,9 +534,11 @@ def ike_config_findings(host: str, globs: tuple[str, ...] = IKE_CONFIG_GLOBS, ru
     return out
 
 
-def _vpn_stacks(host: str, findings: list[dict[str, Any]]) -> None:
+def _vpn_stacks(host: str, findings: list[dict[str, Any]], *, wireguard_dir: Path | None = None) -> None:
     findings.extend(ike_config_findings(host))
-    wg = Path("/etc/wireguard")
+    # Per-peer rotation fields (config_mtime, config_age_days) come from wireguard_config_fields.
+    # Key material is never included.
+    wg = Path(wireguard_dir) if wireguard_dir is not None else Path("/etc/wireguard")
     if wg.is_dir():
         for conf in sorted(wg.glob("*.conf"))[:20]:
             algs, evidence = artifacts.wireguard_config_fields(conf)

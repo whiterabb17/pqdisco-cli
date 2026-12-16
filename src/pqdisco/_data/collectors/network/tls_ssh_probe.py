@@ -102,6 +102,137 @@ def merge_unique_algorithms(algorithms: list[str], items: Iterable[str]) -> None
             algorithms.append(s)
 
 
+# OpenSSL 3.5+ name for the TLS 1.3 hybrid group (X25519 + ML-KEM-768).
+HYBRID_MLKEM_GROUP = "X25519MLKEM768"
+_OPENSSL_VER_RE = re.compile(r"OpenSSL\s+(\d+)\.(\d+)(?:\.(\d+))?", re.I)
+_SCLIENT_GROUP_RE = re.compile(
+    r"(?:Negotiated TLS ?1\.3 group:|(?:Server|Peer) Temp Key:|^Group:)\s*([A-Za-z0-9_+-]+)",
+    re.I | re.M,
+)
+
+
+def parse_openssl_version(text: str) -> tuple[int, ...] | None:
+    """Numeric version from ``openssl version`` (``OpenSSL 3.5.0 8 Apr 2025``)."""
+    match = _OPENSSL_VER_RE.search(text or "")
+    if not match:
+        return None
+    parts = [int(match.group(1)), int(match.group(2))]
+    if match.group(3):
+        parts.append(int(match.group(3)))
+    return tuple(parts)
+
+
+def openssl_offers_hybrid_group(version: tuple[int, ...] | None, *, minimum: tuple[int, ...] = (3, 5)) -> bool:
+    """True when this OpenSSL can offer ``X25519MLKEM768`` (3.5+)."""
+    if not version:
+        return False
+    width = max(len(version), len(minimum))
+    left = version + (0,) * (width - len(version))
+    right = minimum + (0,) * (width - len(minimum))
+    return left >= right
+
+
+def parse_s_client_negotiated_group(text: str) -> str | None:
+    """Negotiated group from ``openssl s_client`` text. Prefers a hybrid ML-KEM name."""
+    names = [match.group(1).rstrip(",") for match in _SCLIENT_GROUP_RE.finditer(text or "")]
+    names = [name for name in names if name]
+    for name in names:
+        if is_pq_hybrid_name(name):
+            return name
+    return names[0] if names else None
+
+
+def _default_openssl_runner(argv: list[str], timeout: float) -> str:
+    """Run openssl by absolute path (never a cwd copy). Stdin is closed so s_client exits."""
+    from pqdisco.proc import disable_cwd_exe_search, get_runner
+
+    disable_cwd_exe_search()
+    exe = shutil.which("openssl")
+    if not exe:
+        raise FileNotFoundError("openssl")
+    completed = get_runner()(
+        [exe, *argv[1:]],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        input="",
+    )
+    out = completed.stdout or ""
+    err = completed.stderr or ""
+    return out + (("\n" + err) if err else "")
+
+
+def offer_hybrid_mlkem_group(
+    host: str,
+    port: int = 443,
+    *,
+    sni: str | None = None,
+    timeout: float = 12.0,
+    version_text: str | None = None,
+    s_client_text: str | None = None,
+    runner: Callable[[list[str], float], str] | None = None,
+) -> dict[str, Any]:
+    """Offer ``X25519MLKEM768`` when local OpenSSL is 3.5 or newer.
+
+    Older or missing OpenSSL does not open a connection. Tests pass ``version_text``,
+    ``s_client_text``, or ``runner`` and never touch the network.
+    """
+    result: dict[str, Any] = {
+        "group": HYBRID_MLKEM_GROUP,
+        "offered": False,
+        "selected": False,
+        "negotiated_group": None,
+        "openssl_version": None,
+        "reason": "openssl_missing",
+    }
+    if (
+        not host
+        or host.startswith("-")
+        or any(ch in host for ch in " \t\r\n")
+        or not (1 <= int(port) <= 65535)
+    ):
+        result["reason"] = "bad_target"
+        return result
+    run = runner or _default_openssl_runner
+    if version_text is None:
+        try:
+            version_text = run(["openssl", "version"], min(float(timeout), 10.0))
+        except Exception as exc:  # noqa: BLE001 — missing binary or timeout is evidence, not a crash
+            result["error"] = type(exc).__name__
+            return result
+    version = parse_openssl_version(version_text or "")
+    first = (version_text or "").strip().splitlines()
+    result["openssl_version"] = (first[0][:120] if first else None)
+    if not openssl_offers_hybrid_group(version):
+        result["reason"] = "openssl_below_3_5" if version else "openssl_version_unparsed"
+        return result
+    if s_client_text is None:
+        argv = [
+            "openssl",
+            "s_client",
+            "-connect",
+            f"{host}:{int(port)}",
+            "-servername",
+            sni or host,
+            "-groups",
+            HYBRID_MLKEM_GROUP,
+            "-brief",
+        ]
+        try:
+            s_client_text = run(argv, float(timeout))
+        except Exception as exc:  # noqa: BLE001
+            result["offered"] = True
+            result["reason"] = "handshake_error"
+            result["error"] = type(exc).__name__
+            return result
+    result["offered"] = True
+    negotiated = parse_s_client_negotiated_group(s_client_text or "")
+    result["negotiated_group"] = negotiated
+    result["selected"] = bool(negotiated and is_pq_hybrid_name(negotiated))
+    result["reason"] = "negotiated" if negotiated else "no_group_in_handshake"
+    return result
+
+
 def _sslyze_importable() -> bool:
     return importlib.util.find_spec("sslyze") is not None
 

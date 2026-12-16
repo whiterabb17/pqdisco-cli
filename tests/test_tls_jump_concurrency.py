@@ -66,10 +66,11 @@ def test_parse_testssl_json_extracts_protocols_and_ciphers():
 
 
 def test_run_from_profile_concurrent_order_preserved(monkeypatch):
-    call_order: list[str] = []
+    """Concurrent probes may finish in any order; returned findings stay profile-sorted."""
+    calls: list[str] = []
 
     def fake_tls(host, port=443, **kwargs):
-        call_order.append(f"tls:{host}:{port}")
+        calls.append(f"tls:{host}:{port}")
         return {
             "host": host,
             "surface": "tls",
@@ -80,7 +81,7 @@ def test_run_from_profile_concurrent_order_preserved(monkeypatch):
         }
 
     def fake_ssh(host, port=22, **kwargs):
-        call_order.append(f"ssh:{host}:{port}")
+        calls.append(f"ssh:{host}:{port}")
         return {
             "host": host,
             "surface": "ssh",
@@ -112,12 +113,15 @@ def test_run_from_profile_concurrent_order_preserved(monkeypatch):
         ],
         "ssh_targets": [{"host": "10.0.0.2", "port": 22}],
     }
-    run_from_profile(profile, depth="standard")
-    assert call_order == [
+    findings = run_from_profile(profile, depth="standard")
+    assert set(calls) == {
         "tls:10.0.0.2:443",
         "tls:10.0.0.3:8443",
         "ssh:10.0.0.2:22",
-    ]
+    }
+    # ssh-client first, then TLS targets in profile order, then SSH targets.
+    keys = [f.get("key") for f in findings]
+    assert keys == ["ssh-client", "10.0.0.2:443", "10.0.0.3:8443", "ssh:10.0.0.2:22"]
 
 
 @patch("tls_ssh_probe._tls_connect_address")

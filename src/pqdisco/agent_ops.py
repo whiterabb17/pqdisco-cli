@@ -60,12 +60,165 @@ def hmac_sha256sums(sha256sums_bytes: bytes, key: bytes) -> str:
     return hmac.new(key, sha256sums_bytes, hashlib.sha256).hexdigest()
 
 
+def generate_ecdsa_p384_keypair() -> tuple[bytes, bytes]:
+    """Return (private_pem, public_pem) for ECDSA P-384."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP384R1())
+    priv = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    pub = key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    return priv, pub
+
+
+def sign_sha256sums_ecdsa_p384(sha256sums_bytes: bytes, private_pem: bytes) -> bytes:
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+    key = serialization.load_pem_private_key(private_pem, password=None)
+    if not isinstance(key, ec.EllipticCurvePrivateKey):
+        raise AgentIngestError("signing key is not ECDSA")
+    return key.sign(sha256sums_bytes, ec.ECDSA(hashes.SHA384()))
+
+
+def _p1363_to_der(signature: bytes, *, size: int = 48) -> bytes:
+    """Convert IEEE P1363 (r||s) to RFC 3279 DER for P-384 (48-byte components)."""
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    if len(signature) != size * 2:
+        raise ValueError(f"P1363 signature length {len(signature)} != {size * 2}")
+    r = int.from_bytes(signature[:size], "big")
+    s = int.from_bytes(signature[size:], "big")
+    return encode_dss_signature(r, s)
+
+
+def verify_ecdsa_p384_signature(sha256sums_bytes: bytes, signature: bytes, public_pem: bytes) -> None:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = serialization.load_pem_public_key(public_pem)
+    if not isinstance(key, ec.EllipticCurvePublicKey):
+        raise AgentIngestError("public key is not ECDSA")
+    candidates = [signature]
+    # Windows ECDsa.SignData emits IEEE P1363; openssl dgst -sign emits DER.
+    if len(signature) == 96:
+        try:
+            candidates.append(_p1363_to_der(signature))
+        except ValueError:
+            pass
+    last: Exception | None = None
+    for sig in candidates:
+        try:
+            key.verify(sig, sha256sums_bytes, ec.ECDSA(hashes.SHA384()))
+            return
+        except InvalidSignature as exc:
+            last = exc
+            continue
+    raise AgentIngestError("SHA256SUMS ECDSA P-384 signature mismatch (pack may be tampered)") from last
+
+
+def agent_keys_dir(out_base: Path | None = None) -> Path:
+    from pqdisco.paths import workspace_root
+
+    base = out_base or (workspace_root() / "out")
+    d = Path(base) / "agent-keys"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def verify_hmac_signature(sha256sums_path: Path, sig_path: Path, *, key: bytes) -> None:
     body = sha256sums_path.read_bytes()
     expected = hmac_sha256sums(body, key)
     got = sig_path.read_text(encoding="utf-8").strip().lower()
-    if got != expected:
+    if not hmac.compare_digest(got, expected):
         raise AgentIngestError("SHA256SUMS HMAC signature mismatch (pack may be tampered)")
+
+
+def _agent_key_meta(bundle_id: str) -> dict[str, Any] | None:
+    from pqdisco import storage as store
+
+    meta_path = agent_keys_dir() / f"{bundle_id}.json"
+    if not meta_path.is_file():
+        return None
+    try:
+        data = json.loads(store.read_text(meta_path))
+    except Exception:  # noqa: BLE001
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def verify_pack_agent_ecdsa(
+    zf: zipfile.ZipFile,
+    names: set[str],
+    *,
+    require_signature: bool,
+    allow_unsigned_agents: bool,
+    customer_id: str | None = None,
+) -> str | None:
+    """Verify ECDSA P-384 signature when present. Returns status string."""
+    if "SHA256SUMS.ecdsa" not in names or "SHA256SUMS" not in names:
+        if require_signature and not allow_unsigned_agents:
+            raise AgentIngestError(
+                "Agent pack ECDSA signature required (SHA256SUMS.ecdsa missing). "
+                "Use a bundle that includes signing_key.pem and signs with ECDSA P-384."
+            )
+        return None
+    sums = zf.read("SHA256SUMS")
+    sig = zf.read("SHA256SUMS.ecdsa")
+    # Locate public key: prefer bundle_id from pack manifest (no cross-key fallback).
+    bundle_id = None
+    if "manifest.json" in names:
+        try:
+            man = json.loads(zf.read("manifest.json").decode("utf-8"))
+            bundle_id = man.get("bundle_id") or (man.get("signing") or {}).get("bundle_id")
+        except (json.JSONDecodeError, TypeError):
+            pass
+    keys = agent_keys_dir()
+    candidates: list[Path] = []
+    if bundle_id:
+        candidates.append(keys / f"{bundle_id}.pub.pem")
+    else:
+        # Legacy packs without bundle_id: try pubs, but enforce customer binding from meta.
+        candidates.extend(sorted(keys.glob("*.pub.pem")))
+    from pqdisco import storage as store
+
+    last_err: Exception | None = None
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            pub = store.read_bytes(path)
+            verify_ecdsa_p384_signature(sums, sig, pub)
+            key_id = path.name.removesuffix(".pub.pem")
+            meta = _agent_key_meta(key_id)
+            if meta is not None and customer_id:
+                bound = str(meta.get("customer_id") or "").strip()
+                if bound and bound != str(customer_id):
+                    raise AgentIngestError(
+                        f"agent key {key_id} is bound to customer_id={bound}, "
+                        f"pack claims customer_id={customer_id}"
+                    )
+            return f"ecdsa_ok:{path.name}"
+        except AgentIngestError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+            continue
+    if require_signature and not allow_unsigned_agents:
+        raise AgentIngestError(
+            f"ECDSA signature present but no matching public key under out/agent-keys/ ({last_err})"
+        )
+    if last_err:
+        raise AgentIngestError(str(last_err)) from last_err
+    return None
 
 
 def verify_pack_agent_hmac(
@@ -75,7 +228,7 @@ def verify_pack_agent_hmac(
     require_hmac: bool,
     allow_unsigned_agents: bool,
 ) -> None:
-    """Enforce or optionally verify SHA256SUMS HMAC signature."""
+    """Enforce or optionally verify SHA256SUMS HMAC signature (legacy)."""
     if not require_hmac or allow_unsigned_agents:
         sig_name = "SHA256SUMS.sig"
         key_raw = os.environ.get("AGENT_HMAC_KEY", "")
@@ -122,6 +275,14 @@ def verify_pack_agent_hmac(
         verify_hmac_signature(sums_path, sig_path, key=key_raw.encode("utf-8"))
 
 
+_CHECKSUM_SKIP_PREFIXES = (
+    "SHA256SUMS",
+    "SHA256SUMS.ecdsa",
+    "SHA256SUMS.ecdsa.alg",
+    "SHA256SUMS.sig",
+)
+
+
 def verify_zip_checksums(zf: zipfile.ZipFile, sums: dict[str, str]) -> None:
     names = {n.replace("\\", "/") for n in zf.namelist()}
     for rel, expected in sums.items():
@@ -133,6 +294,15 @@ def verify_zip_checksums(zf: zipfile.ZipFile, sums: dict[str, str]) -> None:
             raise AgentIngestError(
                 f"checksum mismatch for {rel}: expected {expected}, got {actual}"
             )
+    # Reject unsigned extras under raw/ or profile/ (MITM append after signing).
+    listed = set(sums)
+    for name in names:
+        if name.endswith("/") or name in _CHECKSUM_SKIP_PREFIXES:
+            continue
+        if name.startswith(("raw/", "profile/")) and name not in listed:
+            raise AgentIngestError(
+                f"pack member not listed in SHA256SUMS (unsigned extra): {name}"
+            )
 
 
 def agent_ingests_path(out_base: Path, run_id: str) -> Path:
@@ -140,11 +310,13 @@ def agent_ingests_path(out_base: Path, run_id: str) -> Path:
 
 
 def load_ingested_agent_hosts(out_base: Path, run_id: str, customer_id: str) -> set[str]:
+    from pqdisco.fsutil import read_json
+
     path = agent_ingests_path(out_base, run_id)
     if not path.is_file():
         return set()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = read_json(path)
     except Exception:  # noqa: BLE001
         return set()
     hosts: set[str] = set()
@@ -168,17 +340,28 @@ def record_agent_ingest(
     raw_files: list[str],
     zip_path: Path | None = None,
 ) -> Path:
+    from pqdisco.fsutil import atomic_write_text, read_json
+
     dest = agent_ingests_path(out_base, run_id)
     payload: dict[str, Any]
     if dest.is_file():
         try:
-            payload = json.loads(dest.read_text(encoding="utf-8"))
+            payload = read_json(dest)
+            if not isinstance(payload, dict):
+                raise ValueError("agent_ingests.json must be an object")
         except Exception:  # noqa: BLE001
-            payload = {"run_id": run_id, "hosts": []}
+            # Refuse to reset hosts on decrypt/parse failure of a sealed file.
+            raise AgentIngestError(f"cannot read agent ingest ledger: {dest}") from None
     else:
         payload = {"run_id": run_id, "hosts": []}
     payload.setdefault("hosts", [])
-    payload["hosts"] = [h for h in payload["hosts"] if h.get("host_id") != host_id]
+    if not isinstance(payload["hosts"], list):
+        payload["hosts"] = []
+    payload["hosts"] = [
+        h
+        for h in payload["hosts"]
+        if isinstance(h, dict) and h.get("host_id") != host_id
+    ]
     payload["hosts"].append(
         {
             "customer_id": customer_id,
@@ -188,7 +371,7 @@ def record_agent_ingest(
             "source_zip": str(zip_path) if zip_path else None,
         }
     )
-    dest.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    atomic_write_text(dest, json.dumps(payload, indent=2, sort_keys=True))
     return dest
 
 
@@ -230,6 +413,13 @@ def _agent_settings_block(source: dict[str, Any] | None) -> dict[str, Any]:
         return {}
     block = source.get("agent")
     return block if isinstance(block, dict) else {}
+
+
+def profile_agent_require_signature(profile: dict[str, Any] | None) -> bool:
+    block = (profile or {}).get("agent") if isinstance((profile or {}).get("agent"), dict) else {}
+    if "require_signature" in block and block["require_signature"] is not None:
+        return bool(block["require_signature"])
+    return False
 
 
 def profile_agent_require_hmac(profile: dict[str, Any] | None) -> bool:
@@ -395,8 +585,20 @@ def _linux_bundle_members(root: Path) -> list[tuple[Path, str]]:
     return pairs
 
 
-def bundle_agent(out_path: Path, platform: str, *, root: Path | None = None) -> Path:
-    """Zip offline agent scripts and bundled collectors for customer execution."""
+def bundle_agent(
+    out_path: Path,
+    platform: str,
+    *,
+    root: Path | None = None,
+    customer_id: str | None = None,
+) -> Path:
+    """Zip offline agent scripts and bundled collectors for customer execution.
+
+    Generates a per-bundle ECDSA P-384 keypair: private key in the zip
+    (``signing_key.pem``), public key stored under ``out/agent-keys/``.
+    Optional ``customer_id`` is bound into key metadata so ingest rejects
+    cross-engagement packs signed with this key.
+    """
     root = root or resources_root()
     plat = platform.strip().lower()
     if plat not in {"windows", "linux"}:
@@ -407,15 +609,36 @@ def bundle_agent(out_path: Path, platform: str, *, root: Path | None = None) -> 
         raise FileNotFoundError(f"no agent files found under {agents_dir(root)}")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    bundle_id = f"{plat}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{os.urandom(4).hex()}"
+    priv, pub = generate_ecdsa_p384_keypair()
+    from pqdisco import storage as store
+
+    pub_path = agent_keys_dir() / f"{bundle_id}.pub.pem"
+    store.write_bytes(pub_path, pub)
+    meta_path = agent_keys_dir() / f"{bundle_id}.json"
+    meta: dict[str, Any] = {
+        "bundle_id": bundle_id,
+        "platform": plat,
+        "alg": "ECDSA-P384-SHA384",
+        "public_key_path": str(pub_path),
+        "created_at": utc_now(),
+    }
+    if customer_id:
+        meta["customer_id"] = str(customer_id).strip()
+    store.write_text(meta_path, json.dumps(meta, indent=2))
     manifest = {
         "bundle_type": "pqdisco_agent",
+        "bundle_id": bundle_id,
         "platform": plat,
+        "customer_id": meta.get("customer_id"),
+        "signing": {"alg": "ECDSA-P384-SHA384", "public_key": f"agent-keys/{bundle_id}.pub.pem"},
         "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "files": [arc for _, arc in members],
+        "files": [arc for _, arc in members] + ["signing_key.pem", "BUNDLE.json"],
     }
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for src, arc in members:
             zf.write(src, arcname=arc)
+        zf.writestr("signing_key.pem", priv)
         zf.writestr(
             "BUNDLE.json",
             json.dumps(manifest, indent=2, sort_keys=True),
@@ -423,7 +646,12 @@ def bundle_agent(out_path: Path, platform: str, *, root: Path | None = None) -> 
     return out_path
 
 
-def bundle_agent_all(out_stem: Path, *, root: Path | None = None) -> list[Path]:
+def bundle_agent_all(
+    out_stem: Path,
+    *,
+    root: Path | None = None,
+    customer_id: str | None = None,
+) -> list[Path]:
     """Write <stem>_windows.zip and <stem>_linux.zip."""
     root = root or resources_root()
     if out_stem.suffix.lower() == ".zip":
@@ -431,8 +659,12 @@ def bundle_agent_all(out_stem: Path, *, root: Path | None = None) -> list[Path]:
     else:
         stem = out_stem
     paths = [
-        bundle_agent(Path(f"{stem}_windows.zip"), "windows", root=root),
-        bundle_agent(Path(f"{stem}_linux.zip"), "linux", root=root),
+        bundle_agent(
+            Path(f"{stem}_windows.zip"), "windows", root=root, customer_id=customer_id
+        ),
+        bundle_agent(
+            Path(f"{stem}_linux.zip"), "linux", root=root, customer_id=customer_id
+        ),
     ]
     return paths
 
@@ -491,29 +723,37 @@ def build_agent_evidence_zip(
         zf.writestr("manifest.json", manifest_bytes)
         if profile_path and profile_path.is_file():
             prof_arc = f"profile/{profile_path.name}"
-            zf.write(profile_path, arcname=prof_arc)
+            prof_bytes = profile_path.read_bytes()
+            sums[prof_arc] = sha256_bytes(prof_bytes)
+            zf.writestr(prof_arc, prof_bytes)
         for path in raw_files:
             if path.is_file():
                 zf.write(path, arcname=f"raw/{path.name}")
         sums_text = format_sha256sums(sums)
         zf.writestr("SHA256SUMS", sums_text)
-        key = os.environ.get("AGENT_HMAC_KEY", "").encode("utf-8")
-        if key:
-            sig = hmac_sha256sums(sums_text.encode("utf-8"), key)
-            zf.writestr("SHA256SUMS.sig", sig + "\n")
+        # Prefer ECDSA P-384 when a bundle signing key is supplied; else legacy HMAC.
+        ecdsa_pem = os.environ.get("AGENT_ECDSA_PRIVATE_KEY_PEM", "").encode("utf-8")
+        ecdsa_file = os.environ.get("AGENT_ECDSA_PRIVATE_KEY_FILE", "").strip()
+        if ecdsa_file and Path(ecdsa_file).is_file():
+            ecdsa_pem = Path(ecdsa_file).read_bytes()
+        if ecdsa_pem:
+            sig = sign_sha256sums_ecdsa_p384(sums_text.encode("utf-8"), ecdsa_pem)
+            zf.writestr("SHA256SUMS.ecdsa", sig)
+            zf.writestr("SHA256SUMS.ecdsa.alg", "ECDSA-P384-SHA384\n")
         else:
-            zf.writestr(
-                "SHA256SUMS.sig.placeholder",
-                "Set AGENT_HMAC_KEY on the assessor to verify HMAC signatures (v1: SHA256SUMS only).\n",
-            )
+            key = os.environ.get("AGENT_HMAC_KEY", "").encode("utf-8")
+            if key:
+                sig = hmac_sha256sums(sums_text.encode("utf-8"), key)
+                zf.writestr("SHA256SUMS.sig", sig + "\n")
     return dest
 
 
 def _host_scope_raw_basename(original: str, customer_id: str, host_id: str) -> str:
     """Map pack raw basename to a host-scoped name under out/raw/.
 
-    Already-scoped names (``customer__host``) are left alone when they match.
-    Legacy ``unix_host_<customer>.jsonl`` becomes ``unix_host_<customer>__<host>.jsonl``.
+    Already-scoped names (``customer__host``) are kept only when both sides match
+    the pack manifest. Legacy ``unix_host_<customer>.jsonl`` becomes
+    ``unix_host_<customer>__<host>.jsonl``.
     """
     name = Path(original).name
     if "/" in name or "\\" in name or name in {".", ".."} or ".." in name:
@@ -522,25 +762,42 @@ def _host_scope_raw_basename(original: str, customer_id: str, host_id: str) -> s
     # Known collector prefixes
     from pqdisco.merge import _SCOPED_PREFIXES
 
-    for pref in _SCOPED_PREFIXES:
-        if lower.startswith(pref):
-            stem = Path(name[len(pref) :]).stem
-            ext = Path(name).suffix or ".jsonl"
-            if "__" in stem:
-                cust_part, _, host_part = stem.partition("__")
-                if cust_part.lower() == customer_id.lower() and host_part:
-                    # Already host-scoped — keep basename but ensure safe
-                    sanitize_path_id(cust_part, field="customer_id")
-                    sanitize_path_id(host_part, field="host_id")
-                    return f"{pref}{cust_part}__{host_part}{ext}"
-            # Legacy customer-only → add host
-            return host_scoped_raw_name(pref.rstrip("_") + "_", customer_id, host_id, ext=ext)
-    # Unknown prefix — still confine under safe id namespace
-    safe_host = sanitize_path_id(host_id, field="host_id")
-    safe_cust = sanitize_path_id(customer_id, field="customer_id")
-    stem = Path(name).stem
-    ext = Path(name).suffix or ".jsonl"
-    return f"{stem}_{safe_cust}__{safe_host}{ext}"
+    try:
+        for pref in _SCOPED_PREFIXES:
+            if lower.startswith(pref):
+                stem = Path(name[len(pref) :]).stem
+                ext = Path(name).suffix or ".jsonl"
+                if "__" in stem:
+                    cust_part, _, host_part = stem.partition("__")
+                    if not cust_part or not host_part:
+                        raise AgentIngestError(
+                            f"raw member host-scope malformed: {original}"
+                        )
+                    if cust_part.lower() != customer_id.lower():
+                        raise AgentIngestError(
+                            f"raw member customer scope {cust_part!r} does not match "
+                            f"manifest customer_id={customer_id}"
+                        )
+                    if host_part.lower() != host_id.lower():
+                        raise AgentIngestError(
+                            f"raw member host scope {host_part!r} does not match "
+                            f"manifest host_id={host_id}"
+                        )
+                    safe_cust = sanitize_path_id(cust_part, field="customer_id")
+                    safe_host = sanitize_path_id(host_part, field="host_id")
+                    return f"{pref}{safe_cust}__{safe_host}{ext}"
+                # Legacy customer-only → add host
+                return host_scoped_raw_name(
+                    pref.rstrip("_") + "_", customer_id, host_id, ext=ext
+                )
+        # Unknown prefix — still confine under safe id namespace
+        safe_host = sanitize_path_id(host_id, field="host_id")
+        safe_cust = sanitize_path_id(customer_id, field="customer_id")
+        stem = Path(name).stem
+        ext = Path(name).suffix or ".jsonl"
+        return f"{stem}_{safe_cust}__{safe_host}{ext}"
+    except ValueError as exc:
+        raise AgentIngestError(str(exc)) from exc
 
 
 def ingest_agent_pack(
@@ -549,9 +806,10 @@ def ingest_agent_pack(
     *,
     require_checksum: bool = True,
     require_hmac: bool | None = None,
+    require_signature: bool | None = None,
     allow_unsigned_agents: bool = False,
 ) -> IngestResult:
-    """Validate checksums (and optional HMAC), extract raw JSONL, record ingest metadata."""
+    """Validate checksums + ECDSA (preferred) / HMAC (legacy), extract raw JSONL."""
     zip_path = zip_path.resolve()
     if not zip_path.is_file():
         raise AgentIngestError(f"pack not found: {zip_path}")
@@ -591,6 +849,7 @@ def ingest_agent_pack(
                 raise AgentIngestError(f"unsafe raw member basename: {member}")
 
         enforce_hmac = bool(require_hmac) if require_hmac is not None else False
+        sums: dict[str, str] | None = None
         if require_checksum:
             if "SHA256SUMS" not in names:
                 raise AgentIngestError("pack missing SHA256SUMS")
@@ -606,18 +865,33 @@ def ingest_agent_pack(
             sums = parse_sha256sums(zf.read("SHA256SUMS").decode("utf-8"))
             verify_zip_checksums(zf, sums)
 
-        if enforce_hmac or require_checksum:
-            verify_pack_agent_hmac(
-                zf,
-                names,
-                require_hmac=enforce_hmac,
-                allow_unsigned_agents=allow_unsigned_agents,
-            )
+        enforce_sig = bool(require_signature) if require_signature is not None else False
+        ecdsa_status = verify_pack_agent_ecdsa(
+            zf,
+            names,
+            require_signature=enforce_sig,
+            allow_unsigned_agents=allow_unsigned_agents,
+            customer_id=customer_id,
+        )
+        # ECDSA-verified packs satisfy the legacy require_hmac gate (bundles ship
+        # signing_key.pem and produce SHA256SUMS.ecdsa, not SHA256SUMS.sig).
+        hmac_needed = enforce_hmac and not ecdsa_status
+        verify_pack_agent_hmac(
+            zf,
+            names,
+            require_hmac=hmac_needed,
+            allow_unsigned_agents=allow_unsigned_agents,
+        )
 
+        listed = set(sums) if sums is not None else None
         raw_out = out_base / "raw"
         raw_out.mkdir(parents=True, exist_ok=True)
         extracted: list[Path] = []
         for member in raw_members:
+            if listed is not None and member not in listed:
+                raise AgentIngestError(
+                    f"raw member not listed in SHA256SUMS (unsigned extra): {member}"
+                )
             original = Path(member).name
             # Host-scope so multi-host agent packs do not overwrite each other
             dest_name = _host_scope_raw_basename(original, customer_id, host_id)
@@ -625,34 +899,55 @@ def ingest_agent_pack(
             # Confine write under raw_out
             if raw_out.resolve() not in dest.resolve().parents:
                 raise AgentIngestError(f"raw extract escapes out/raw: {dest_name}")
-            dest.write_bytes(zf.read(member))
+            from pqdisco.storage import write_bytes
+
+            write_bytes(dest, zf.read(member))
             extracted.append(dest)
 
         try:
             rdir = run_dir(out_base, run_id)
         except ValueError as exc:
             raise AgentIngestError(str(exc)) from exc
+        from pqdisco.fsutil import atomic_write_text
+        from pqdisco.storage import write_bytes
+
         agent_manifest_path = rdir / "agent_manifest.json"
         manifest_text = json.dumps(manifest, indent=2, sort_keys=True)
-        agent_manifest_path.write_text(manifest_text, encoding="utf-8")
+        atomic_write_text(agent_manifest_path, manifest_text)
         run_manifest_path = rdir / "manifest.json"
         if not run_manifest_path.is_file():
-            run_manifest_path.write_text(manifest_text, encoding="utf-8")
+            atomic_write_text(run_manifest_path, manifest_text)
         pack_copy = rdir / f"agent_{host_id}_evidence.zip"
-        shutil.copy2(zip_path, pack_copy)
+        write_bytes(pack_copy, zip_path.read_bytes())
 
+        # Confine pack profile/* under runs/<id>/profile/ so they cannot overwrite
+        # trusted run artifacts (manifest.json, agent_ingests.json, evidence zip).
         profile_members = [n for n in names if n.startswith("profile/") and not n.endswith("/")]
-        for member in profile_members:
-            rel = member.replace("\\", "/")
-            if ".." in rel.split("/"):
-                raise AgentIngestError(f"unsafe profile member: {member}")
-            name = Path(member).name
-            if not name or name in {".", ".."}:
-                continue
-            prof_dest = rdir / name
-            if rdir.resolve() not in prof_dest.resolve().parents:
-                raise AgentIngestError(f"profile extract escapes run dir: {name}")
-            prof_dest.write_bytes(zf.read(member))
+        if profile_members:
+            prof_root = rdir / "profile"
+            prof_root.mkdir(parents=True, exist_ok=True)
+            for member in profile_members:
+                if listed is not None and member not in listed:
+                    raise AgentIngestError(
+                        f"profile member not listed in SHA256SUMS (unsigned extra): {member}"
+                    )
+                rel = member.replace("\\", "/")
+                if ".." in rel.split("/"):
+                    raise AgentIngestError(f"unsafe profile member: {member}")
+                name = Path(member).name
+                if not name or name in {".", ".."}:
+                    continue
+                # Case-insensitive: never stage ledger/manifest lookalikes even under profile/.
+                if name.lower() in {
+                    "agent_ingests.json",
+                    "manifest.json",
+                    "agent_manifest.json",
+                }:
+                    continue
+                prof_dest = prof_root / name
+                if (rdir / "profile").resolve() not in prof_dest.resolve().parents:
+                    raise AgentIngestError(f"profile extract escapes profile dir: {name}")
+                write_bytes(prof_dest, zf.read(member))
 
     ing_path = record_agent_ingest(
         out_base,

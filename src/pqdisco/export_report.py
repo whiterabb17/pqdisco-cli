@@ -2,11 +2,82 @@
 
 from __future__ import annotations
 
+import html
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from pqdisco.report_shell import TocItem, markdown_to_basic_html, render_report_shell
+
+
+_WEAK_OFFERS = (
+    "3des",
+    "ssh-dss",
+    "hmac-md5",
+    "tlsv1.0",
+    "tls 1.0",
+    "tlsv1.1",
+    "sslv3",
+    "diffie-hellman-group1",
+)
+# group1 must not match group14 / group16; other needles stay plain substrings.
+_WEAK_OFFER_RE = re.compile(
+    r"(?<![a-z0-9])(?:3des|ssh-dss|hmac-md5|tlsv1\.0|tls 1\.0|tlsv1\.1|sslv3|"
+    r"diffie-hellman-group1(?![0-9]))(?![a-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _algorithm_tokens(finding: dict[str, Any]) -> list[str]:
+    raw = finding.get("algorithms") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        raw = [str(raw)]
+    return [str(item).strip() for item in raw if str(item).strip()]
+
+
+def _weak_offers(tokens: list[str]) -> list[str]:
+    found: list[str] = []
+    for token in tokens:
+        if _WEAK_OFFER_RE.search(token) and token not in found:
+            found.append(token)
+    return found
+
+
+def render_inventory_fragment(findings: list[dict[str, Any]]) -> str:
+    """One row per finding for the technical book. Paths and offers only — no evidence JSON."""
+    parts = [
+        "<h2 id='inventory-appendix'>Inventory appendix</h2>",
+        "<table><thead><tr><th>Device</th><th>Surface</th><th>Posture</th><th>Algorithms</th></tr></thead><tbody>",
+    ]
+    if not findings:
+        parts.append("<tr><td colspan='4'>No findings in this run.</td></tr>")
+    for finding in findings:
+        tokens = _algorithm_tokens(finding)
+        shown = tokens[:8]
+        extra = len(tokens) - len(shown)
+        summary = ", ".join(shown)
+        if extra > 0:
+            summary = f"{summary} +{extra} more" if summary else f"+{extra} more"
+        cell = html.escape(summary, quote=True)
+        posture = str(finding.get("posture") or "")
+        if posture != "remove":
+            weak = _weak_offers(tokens)
+            if weak:
+                cell += "<br>Also offered, not acceptable: " + html.escape(", ".join(weak), quote=True)
+        device = finding.get("device_name") or finding.get("host") or ""
+        parts.append(
+            "<tr>"
+            f"<td>{html.escape(str(device), quote=True)}</td>"
+            f"<td>{html.escape(str(finding.get('surface') or ''), quote=True)}</td>"
+            f"<td>{html.escape(posture, quote=True)}</td>"
+            f"<td>{cell}</td>"
+            "</tr>"
+        )
+    parts.append("</tbody></table>")
+    return "".join(parts)
 
 
 def _group_by_posture(findings: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
@@ -131,16 +202,18 @@ def export_reports(
 ) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
+    from pqdisco.storage import write_text
+
     md = render_markdown(findings, profile_name=profile_name)
     if "markdown" in formats or "md" in formats:
         p = out_dir / "report.md"
-        p.write_text(md, encoding="utf-8")
+        write_text(p, md)
         written.append(p)
     if "html" in formats:
         p = out_dir / "report.html"
-        p.write_text(
+        write_text(
+            p,
             render_html(md, title=f"Technical Inventory - {profile_name}", profile=profile),
-            encoding="utf-8",
         )
         written.append(p)
     return written

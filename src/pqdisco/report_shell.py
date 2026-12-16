@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from html import escape
@@ -113,6 +114,28 @@ def render_report_shell(
     )
 
 
+_INLINE = re.compile(r"\*\*(.+?)\*\*|`([^`]+)`")
+
+
+def _inline_html(text: str) -> str:
+    """Escape each text segment, then wrap ``**bold**`` and ``code`` markers."""
+    parts: list[str] = []
+    pos = 0
+    for match in _INLINE.finditer(text):
+        parts.append(escape(text[pos : match.start()]))
+        if match.group(1) is not None:
+            parts.append(f"<strong>{escape(match.group(1))}</strong>")
+        else:
+            parts.append(f"<code>{escape(match.group(2) or '')}</code>")
+        pos = match.end()
+    parts.append(escape(text[pos:]))
+    return "".join(parts)
+
+
+def _plain_heading(text: str) -> str:
+    return text.replace("**", "").replace("`", "")
+
+
 def markdown_to_basic_html(markdown_text: str) -> str:
     """Small markdown subset renderer for headings, lists, tables, and paragraphs."""
     lines = markdown_text.splitlines()
@@ -131,26 +154,26 @@ def markdown_to_basic_html(markdown_text: str) -> str:
             i += 1
             continue
         if line.startswith("### "):
-            h = escape(line[4:].strip())
-            out.append(f"<h3 id=\"{slugify(line[4:].strip())}\">{h}</h3>")
+            raw = line[4:].strip()
+            out.append(f"<h3 id=\"{slugify(_plain_heading(raw))}\">{_inline_html(raw)}</h3>")
             i += 1
             continue
         if line.startswith("## "):
-            h = escape(line[3:].strip())
-            out.append(f"<h2 id=\"{slugify(line[3:].strip())}\">{h}</h2>")
+            raw = line[3:].strip()
+            out.append(f"<h2 id=\"{slugify(_plain_heading(raw))}\">{_inline_html(raw)}</h2>")
             i += 1
             continue
         if line.startswith("# "):
-            h = escape(line[2:].strip())
-            out.append(f"<h1 id=\"{slugify(line[2:].strip())}\">{h}</h1>")
+            raw = line[2:].strip()
+            out.append(f"<h1 id=\"{slugify(_plain_heading(raw))}\">{_inline_html(raw)}</h1>")
             i += 1
             continue
         if line.startswith("|") and i + 1 < len(lines) and lines[i + 1].strip().startswith("|---"):
-            headers = [escape(c.strip()) for c in line.strip("|").split("|")]
+            headers = [_inline_html(c.strip()) for c in line.strip("|").split("|")]
             out.append("<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in headers) + "</tr></thead><tbody>")
             i += 2
             while i < len(lines) and lines[i].strip().startswith("|"):
-                cols = [escape(c.strip()) for c in lines[i].strip("|").split("|")]
+                cols = [_inline_html(c.strip()) for c in lines[i].strip("|").split("|")]
                 out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cols) + "</tr>")
                 i += 1
             out.append("</tbody></table>")
@@ -158,7 +181,7 @@ def markdown_to_basic_html(markdown_text: str) -> str:
         if line.startswith("- "):
             out.append("<ul>")
             while i < len(lines) and lines[i].startswith("- "):
-                item = escape(lines[i][2:].strip())
+                item = _inline_html(lines[i][2:].strip())
                 out.append(f"<li>{item}</li>")
                 i += 1
             out.append("</ul>")
@@ -166,10 +189,10 @@ def markdown_to_basic_html(markdown_text: str) -> str:
         if line[:2].isdigit() and line[1:3] == ". ":
             out.append("<ol>")
             while i < len(lines) and lines[i][:2].isdigit() and lines[i][1:3] == ". ":
-                out.append(f"<li>{escape(lines[i][3:].strip())}</li>")
+                out.append(f"<li>{_inline_html(lines[i][3:].strip())}</li>")
                 i += 1
             out.append("</ol>")
             continue
-        out.append(f"<p>{escape(line)}</p>")
+        out.append(f"<p>{_inline_html(line)}</p>")
         i += 1
     return "\n".join(out)

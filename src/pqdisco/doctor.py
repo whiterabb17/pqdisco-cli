@@ -14,7 +14,6 @@ import io
 import json
 import os
 import platform
-import py_compile
 import shutil
 import subprocess
 import sys
@@ -158,10 +157,6 @@ def _is_macos() -> bool:
     return _os_family() == "macos"
 
 
-def _is_linux() -> bool:
-    return _os_family() == "linux"
-
-
 def _pkg_version(name: str) -> str | None:
     try:
         return importlib.metadata.version(name)
@@ -204,15 +199,12 @@ def _load_profile_dict(profile_path: Path | None) -> dict[str, Any]:
         import yaml
         from pqdisco.profile import expand_profile
 
-        raw = yaml.safe_load(profile_path.read_text(encoding="utf-8")) or {}
+        from pqdisco.fsutil import read_yaml
+
+        raw = read_yaml(profile_path) or {}
         return expand_profile(raw)
     except Exception:  # noqa: BLE001
-        try:
-            import yaml
-
-            return yaml.safe_load(profile_path.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001
-            return {}
+        return {}
 
 
 def _source_checkout() -> Path | None:
@@ -263,7 +255,14 @@ def _playwright_install_chromium() -> FixResult:
             False,
             f"playwright package install failed — {pip_result.detail}",
         )
-    code, out = _run([sys.executable, "-m", "playwright", "install", "chromium"], timeout=900)
+    # Prefer --with-deps so Docker/minimal hosts pull browser OS libs (e.g. libatomic).
+    code, out = _run(
+        [sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"],
+        timeout=900,
+    )
+    if code != 0:
+        # Non-root containers often cannot apt-install deps; retry browser-only.
+        code, out = _run([sys.executable, "-m", "playwright", "install", "chromium"], timeout=900)
     tail = out[-500:] if out else ""
     if code == 0:
         return FixResult("playwright_chromium", True, "playwright install chromium completed")
@@ -691,16 +690,21 @@ def _parse_ps1(path: Path) -> tuple[bool, str]:
 
 
 def _check_py_collector(path: Path) -> tuple[bool, str]:
+    """Syntax-check a collector without writing __pycache__ (Docker site-packages is often RO)."""
     try:
-        py_compile.compile(str(path), doraise=True)
-    except py_compile.PyCompileError as exc:
+        source = path.read_bytes()
+        compile(source, str(path), "exec")
+    except SyntaxError as exc:
         return False, f"syntax error: {exc}"
-    code, out = _run([sys.executable, str(path), "--help"], timeout=30)
+    except OSError as exc:
+        return False, f"unreadable: {exc}"
+    # -B: never write __pycache__ (Docker site-packages is often read-only for the app user).
+    code, out = _run([sys.executable, "-B", str(path), "--help"], timeout=30)
     if code == 0:
-        return True, "py_compile + --help OK"
+        return True, "compile + --help OK"
     if "unrecognized arguments" in out or "required" in out.lower() or "usage:" in out.lower():
-        return True, "py_compile OK (CLI expects args)"
-    return True, "py_compile OK"
+        return True, "compile OK (CLI expects args)"
+    return True, "compile OK"
 
 
 def _to_bash_path(path: Path) -> str:
@@ -1594,27 +1598,8 @@ def doctor_exit_code(report: DoctorReport) -> int:
     return 0 if report.healthy else 1
 
 
-def run_doctor_with_optional_fix(
-    profile: Path | None = None,
-    *,
-    fix: bool | None = None,
-    prompt: Callable[[list[str]], bool] | None = None,
-) -> tuple[DoctorReport, list[FixResult]]:
-    report = run_doctor(profile)
-    actions = plan_fixes(report)
-    results: list[FixResult] = []
-    if not actions:
-        return report, results
-
-    do_fix = fix
-    if do_fix is None:
-        ask = prompt or (lambda acts: prompt_autofix(acts))
-        do_fix = ask(actions)
-
-    if not do_fix:
-        return report, results
-
-    results = apply_fixes(actions, progress=lambda msg: print(msg, flush=True))
+def clear_optional_imports() -> None:
+    """Drop optional packages from ``sys.modules`` so a re-run of doctor sees a fresh import."""
     for mod in list(sys.modules):
         if (
             mod == "weasyprint"
@@ -1625,8 +1610,6 @@ def run_doctor_with_optional_fix(
             or mod.startswith("paramiko.")
         ):
             sys.modules.pop(mod, None)
-    report = run_doctor(profile)
-    return report, results
 
 
 # Public helpers for plugin doctor checks (stable API; see docs/plugin-contract.md).

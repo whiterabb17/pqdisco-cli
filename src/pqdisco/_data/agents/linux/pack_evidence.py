@@ -49,10 +49,24 @@ def main() -> int:
             {"path": rel, "name": path.name, "sha256": digest, "size": path.stat().st_size}
         )
 
+    bundle_id = None
+    for cand in (
+        Path(__file__).resolve().parent.parent.parent / "BUNDLE.json",
+        Path(__file__).resolve().parent.parent / "BUNDLE.json",
+        Path("BUNDLE.json"),
+    ):
+        if cand.is_file():
+            try:
+                bundle_id = json.loads(cand.read_text(encoding="utf-8")).get("bundle_id")
+            except (OSError, json.JSONDecodeError, TypeError):
+                bundle_id = None
+            break
+
     manifest = {
         "run_id": args.run_id,
         "customer_id": args.customer_id,
         "host_id": args.host_id,
+        "bundle_id": bundle_id,
         "created_at": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "agent": True,
         "collectors": ["unix.collect_host_crypto"],
@@ -68,20 +82,57 @@ def main() -> int:
         for path in raw_files:
             zf.write(path, arcname=f"raw/{path.name}")
         lines = [f"{d}  {rel}" for rel, d in sorted(sums.items())]
-        zf.writestr("SHA256SUMS", "\n".join(lines) + "\n")
-        key = os.environ.get("AGENT_HMAC_KEY", "").encode("utf-8")
-        if key:
-            import hmac
-            import hashlib
+        body = "\n".join(lines) + "\n"
+        zf.writestr("SHA256SUMS", body)
+        # Prefer ECDSA P-384 (openssl) when signing_key.pem is present; else legacy HMAC.
+        key_path = Path(os.environ.get("AGENT_ECDSA_PRIVATE_KEY_FILE") or "")
+        if not key_path.is_file():
+            # Bundle layout: signing_key.pem at zip root; this file is agent/linux/pack_evidence.py
+            here = Path(__file__).resolve()
+            for cand in (
+                here.parent.parent.parent / "signing_key.pem",
+                here.parent.parent / "signing_key.pem",
+                Path("signing_key.pem"),
+            ):
+                if cand.is_file():
+                    key_path = cand
+                    break
+        if key_path.is_file():
+            import subprocess
+            import tempfile
 
-            body = "\n".join(lines) + "\n"
-            sig = hmac.new(key, body.encode("utf-8"), hashlib.sha256).hexdigest()
-            zf.writestr("SHA256SUMS.sig", sig + "\n")
+            with tempfile.NamedTemporaryFile(delete=False) as tf:
+                tf.write(body.encode("utf-8"))
+                sums_tmp = tf.name
+            sig_tmp = sums_tmp + ".sig"
+            try:
+                subprocess.run(
+                    [
+                        "openssl",
+                        "dgst",
+                        "-sha384",
+                        "-sign",
+                        str(key_path),
+                        "-out",
+                        sig_tmp,
+                        sums_tmp,
+                    ],
+                    check=True,
+                    capture_output=True,
+                )
+                zf.writestr("SHA256SUMS.ecdsa", Path(sig_tmp).read_bytes())
+                zf.writestr("SHA256SUMS.ecdsa.alg", "ECDSA-P384-SHA384\n")
+            finally:
+                Path(sums_tmp).unlink(missing_ok=True)
+                Path(sig_tmp).unlink(missing_ok=True)
         else:
-            zf.writestr(
-                "SHA256SUMS.sig.placeholder",
-                "Set AGENT_HMAC_KEY on assessor for HMAC verify (v1: SHA256SUMS only).\n",
-            )
+            key = os.environ.get("AGENT_HMAC_KEY", "").encode("utf-8")
+            if key:
+                import hmac
+                import hashlib
+
+                sig = hmac.new(key, body.encode("utf-8"), hashlib.sha256).hexdigest()
+                zf.writestr("SHA256SUMS.sig", sig + "\n")
     print(f"Wrote {args.output}")
     return 0
 

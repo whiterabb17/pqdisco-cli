@@ -1,0 +1,14 @@
+# Generated TLS material (lab init)
+fixtures/certs/*
+!fixtures/certs/.gitkeep
+!fixtures/certs/README.md
+
+# Local env overrides
+.env
+
+# Workspace outputs when lab/ is PQDISCO_HOME
+out/
+*.pem
+*.key
+*.crt
+!fixtures/certs/README.md

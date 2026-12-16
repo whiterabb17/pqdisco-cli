@@ -124,3 +124,24 @@ from plugins; see [plugin-contract.md](plugin-contract.md).
 | `AGENT_HMAC_KEY` | Shared key for signing and verifying agent evidence packs |
 | `WINRM_USER`, `WINRM_PASSWORD` | Default WinRM credentials (per-device `username` + `credential_env` take precedence) |
 | `SSH_USER`, `SSH_PASSWORD`, `SSH_KEY_PATH` | Default SSH credentials for remote collection and jump hosts |
+
+## Protocol probe lab (Docker)
+
+For repeatable TLS / SSH / SNMPv3 / IKE probing without customer gear, use the in-tree Docker lab:
+
+```bash
+pip install -e ".[dev,remote,snmp]"
+./lab/scripts/lab.sh init && ./lab/scripts/lab.sh smoke
+# Windows: .\lab\scripts\lab.ps1 init ; .\lab\scripts\lab.ps1 smoke
+```
+
+See [lab/README.md](../lab/README.md). Host mode probes `127.0.0.1` mapped ports; optional
+`client-probe` runs pqdisco inside the compose network.
+
+## Roadmap surfaces
+
+Some deeper surfaces (firmware signing discovery, CI/CD signing inventory, HSM posture, and a
+full browser orchestrator) are planned for the **PQDisco Enterprise UI** (in development). They
+are not part of this open-source package today. The CLI already covers TLS/SSH/PKI/VPN/Windows/
+cloud discovery, CNSA 2.0 scoring, CBOM, and evidence packs — see the [README Enterprise UI
+section](../README.md#enterprise-ui-in-development) for how the UI will build on that.

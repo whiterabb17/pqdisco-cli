@@ -158,11 +158,20 @@ def test_main_accepts_launcher_prog_and_version(capsys):
     assert capsys.readouterr().out.strip() == "acme-pqdisco 9.9 (pqdisco 2.0.0)"
 
 
+def test_top_level_help_is_cp1252_safe():
+    """Windows wheel-smoke runs --help on a cp1252 console; keep argparse text ASCII."""
+    help_text = build_parser().format_help()
+    help_text.encode("cp1252")
+
+
 def test_enterprise_commands_are_stubbed(capsys):
+
     parser = build_parser()
     args = parser.parse_args(["poam", "list", "--profile", "x.yaml"])
     assert args.func(args) == 2
-    assert "PQDisco Enterprise" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "PQDisco Enterprise UI" in err
+    assert "in development" in err.lower()
     assert main(["ui"]) == 2
 
 
@@ -177,7 +186,9 @@ def test_plugin_cli_command_registered(fake_entry_points):
 
 def test_retry_pdf_without_renderer(tmp_path, capsys):
     assert main(["report", "--in", str(tmp_path), "--out", str(tmp_path), "--retry-pdf"]) == 1
-    assert "PDF export is part of PQDisco Enterprise" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "PDF export" in err and "Enterprise UI" in err
+    assert "in development" in err.lower()
 
 
 def _profile() -> dict:
