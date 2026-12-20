@@ -6,29 +6,31 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 EXTRAS="${1-remote,snmp}"
 
-is_py314() {
-  "$1" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 14) else 1)' >/dev/null 2>&1
+is_supported_py() {
+  "$1" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' >/dev/null 2>&1
 }
 
-find_python314() {
-  local c p
-  for c in python3.14 python3 python; do
-    if command -v "$c" >/dev/null 2>&1 && is_py314 "$c"; then
+find_python() {
+  local c p v
+  for c in python3.14 python3.13 python3.12 python3 python; do
+    if command -v "$c" >/dev/null 2>&1 && is_supported_py "$c"; then
       command -v "$c"
       return 0
     fi
   done
-  for p in /usr/bin/python3.14 /usr/local/bin/python3.14 "$HOME/.local/bin/python3.14"; do
-    if [[ -x "$p" ]] && is_py314 "$p"; then
-      echo "$p"
-      return 0
-    fi
+  for v in 3.14 3.13 3.12; do
+    for p in "/usr/bin/python$v" "/usr/local/bin/python$v" "$HOME/.local/bin/python$v"; do
+      if [[ -x "$p" ]] && is_supported_py "$p"; then
+        echo "$p"
+        return 0
+      fi
+    done
   done
   return 1
 }
 
-PYTHON="$(find_python314)" || {
-  echo "Python 3.14+ not found. Install it (e.g. from https://www.python.org/downloads/) and re-run." >&2
+PYTHON="$(find_python)" || {
+  echo "Python 3.12+ not found. Install it (e.g. from https://www.python.org/downloads/) and re-run." >&2
   exit 1
 }
 echo "Using Python: $PYTHON"

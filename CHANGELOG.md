@@ -11,6 +11,8 @@ part of the versioned API.
 - Offline host **agents** (`pqdisco agent bundle|ingest`, packaged agent scripts, agent-host
   collect gates) moved to **PQDisco Enterprise**. Open-core keeps non-branded Markdown/HTML
   reports, CBOM, readiness, and engagement evidence/deliverable zips.
+- Minimum Python lowered from 3.14 to **3.12** (`requires-python = ">=3.12"`). `doctor`,
+  interpreter discovery, and the install scripts accept 3.12, 3.13, and 3.14; CI tests all three.
 
 ## 0.1.0 — first public release
 

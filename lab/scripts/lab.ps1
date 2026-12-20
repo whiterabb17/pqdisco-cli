@@ -135,10 +135,12 @@ function Get-PqdiscoInvocation {
     }
     $candidates = New-Object System.Collections.Generic.List[string]
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        $exe = & py -3.14 -c "import sys; print(sys.executable)" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $exe) { [void]$candidates.Add($exe.Trim()) }
+        foreach ($minor in @(14, 13, 12)) {
+            $exe = & py "-3.$minor" -c "import sys; print(sys.executable)" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $exe) { [void]$candidates.Add($exe.Trim()) }
+        }
     }
-    foreach ($name in @("python3.14", "python3", "python")) {
+    foreach ($name in @("python3.14", "python3.13", "python3.12", "python3", "python")) {
         $pythonCmd = Get-Command $name -ErrorAction SilentlyContinue
         if ($pythonCmd) { [void]$candidates.Add($pythonCmd.Source) }
     }

@@ -111,7 +111,7 @@ from plugins; see [plugin-contract.md](plugin-contract.md).
 | `PQDISCO_HOME` | Workspace directory (otherwise the current folder or a per-user data folder) |
 | `PQDISCO_DISABLE_PLUGINS` | `1` ignores all installed plugins |
 | `PQDISCO_SUBPROCESS_TIMEOUT` | Seconds before each host collector or acdi scan is stopped; default 600, `0` for no limit. Probes, Azure and vendor checks are not capped as a whole; they use per-target timeouts. |
-| `PQDISCO_PYTHON_ROOTS` | Extra folders `doctor` searches for a Python 3.14 interpreter (separated like `PATH`) |
+| `PQDISCO_PYTHON_ROOTS` | Extra folders `doctor` searches for a Python 3.12+ interpreter (separated like `PATH`) |
 | `ACDI_PATH` | Path to the acdi binary |
 | `WINRM_USER`, `WINRM_PASSWORD` | Default WinRM credentials (per-device `username` + `credential_env` take precedence) |
 | `SSH_USER`, `SSH_PASSWORD`, `SSH_KEY_PATH` | Default SSH credentials for remote collection and jump hosts |

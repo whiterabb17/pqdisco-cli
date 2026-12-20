@@ -25,7 +25,7 @@ pip install -e ".[dev,remote,snmp]"
 pytest -q
 ```
 
-Python 3.14+. Tests run with `PQDISCO_DISABLE_PLUGINS=1` set by `tests/conftest.py`, so installed
+Python 3.12+ (CI runs 3.12, 3.13, and 3.14). Tests run with `PQDISCO_DISABLE_PLUGINS=1` set by `tests/conftest.py`, so installed
 plugins never change their results.
 
 ## Layout

@@ -60,7 +60,7 @@ pqdisco engage --profile profiles/acme.yaml --dry-run
 
 ## Install
 
-Python **3.14** or newer. Package: [pqdisco on PyPI](https://pypi.org/project/pqdisco/).
+Python **3.12** or newer (tested on 3.12, 3.13, and 3.14). Package: [pqdisco on PyPI](https://pypi.org/project/pqdisco/).
 
 ```bash
 pip install pqdisco                 # core CLI (https://pypi.org/project/pqdisco/)

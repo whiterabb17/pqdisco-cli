@@ -7,7 +7,7 @@ name = "pqdisco"
 dynamic = ["version"]
 description = "Post-quantum cryptography discovery, CBOM, and CNSA 2.0 readiness scoring"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 keywords = ["post-quantum", "pqc", "cnsa", "cbom", "cryptography", "inventory", "tls", "ssh"]
@@ -20,6 +20,8 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
   "Operating System :: MacOS",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Topic :: Security :: Cryptography",
 ]
